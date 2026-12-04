@@ -46,10 +46,14 @@ export default async function HomePage() {
               }}
             />
             <div
-              className="relative w-full h-full rounded-full flex items-center justify-center border-2 z-10"
+              className="relative w-full h-full rounded-full overflow-hidden flex items-center justify-center border-2 z-10"
               style={{ background: "var(--bg-card)", borderColor: "rgba(0, 212, 255, 0.3)" }}
             >
-              <i className="fa-solid fa-cubes text-5xl gradient-text"></i>
+              <img
+                src="/rizer001-avatar.png"
+                alt="Software Development"
+                className="w-full h-full object-cover"
+              />
             </div>
           </div>
 
