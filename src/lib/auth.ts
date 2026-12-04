@@ -25,29 +25,36 @@ function parseList(value: string | undefined): string[] {
 
 const AUTH_PROVIDERS = new Set(["github", "discord", "google"]);
 
-function isOwnerIdentity({
+function resolveEmailRole(email: string | null | undefined): "owner" | "admin" | null {
+  const normalizedEmail = email?.trim().toLowerCase() || "";
+  if (!normalizedEmail) return null;
+  if (parseList(process.env.OWNER_EMAILS).includes(normalizedEmail)) return "owner";
+  if (parseList(process.env.ADMIN_EMAILS).includes(normalizedEmail)) return "admin";
+  return null;
+}
+
+/**
+ * Owner/admin is decided by email (or an explicit Discord user id), never by
+ * a provider username: usernames differ per provider and can be changed.
+ */
+function resolvePrivilegedRole({
   provider,
   providerAccountId,
   email,
-  username,
 }: {
   provider: string | null | undefined;
   providerAccountId: string | null | undefined;
   email: string | null | undefined;
-  username: string | null | undefined;
-}): boolean {
-  const ownerUsername = process.env.OWNER_USERNAME?.trim();
-  const ownerEmails = parseList(process.env.OWNER_EMAILS);
-  const ownerDiscordIds = parseList(process.env.OWNER_DISCORD_IDS);
-  const normalizedEmail = email?.toLowerCase() || "";
+}): "owner" | "admin" | null {
+  const emailRole = resolveEmailRole(email);
+  if (emailRole) return emailRole;
 
-  if (provider === "github" && ownerUsername && username === ownerUsername) {
-    return true;
+  if (provider === "discord" && providerAccountId) {
+    const ownerDiscordIds = parseList(process.env.OWNER_DISCORD_IDS);
+    if (ownerDiscordIds.includes(providerAccountId.toLowerCase())) return "owner";
   }
-  if (provider === "discord" && providerAccountId && ownerDiscordIds.includes(providerAccountId)) {
-    return true;
-  }
-  return Boolean(normalizedEmail && ownerEmails.includes(normalizedEmail));
+
+  return null;
 }
 
 export const authOptions: NextAuthOptions = {
@@ -95,11 +102,10 @@ export const authOptions: NextAuthOptions = {
               : account.provider === "discord"
                 ? profileData?.username || null
                 : null;
-          const isOwner = isOwnerIdentity({
+          const privilegedRole = resolvePrivilegedRole({
             provider: account.provider,
             providerAccountId: providerId,
             email: user.email,
-            username,
           });
 
           const existingUser = await prisma.user.findUnique({
@@ -124,7 +130,12 @@ export const authOptions: NextAuthOptions = {
             // callback resolves the same user.
             user.id = siteUser.id;
             // Owner must always be owner in DB (protection against removal)
-            const role = isOwner ? "owner" : siteUser.role;
+            const role =
+              privilegedRole === "owner"
+                ? "owner"
+                : privilegedRole === "admin" && siteUser.role !== "owner"
+                  ? "admin"
+                  : siteUser.role;
             await prisma.user.update({
               where: { id: siteUser.id },
               data: {
@@ -136,7 +147,7 @@ export const authOptions: NextAuthOptions = {
               },
             });
           } else {
-            const role = isOwner ? "owner" : "user";
+            const role = privilegedRole || "user";
             user.id = userId;
             await prisma.user.create({
               data: {
@@ -189,18 +200,22 @@ export const authOptions: NextAuthOptions = {
         }
 
         if (dbUser) {
-          const isOwner = isOwnerIdentity({
+          const privilegedRole = resolvePrivilegedRole({
             provider: token.provider as string | undefined,
             providerAccountId: (token.sub as string | undefined) || null,
             email: dbUser.email || (token.email as string | undefined),
-            username: dbUser.username,
           });
-          const role = isOwner ? "owner" : dbUser.role;
+          const role =
+            privilegedRole === "owner"
+              ? "owner"
+              : privilegedRole === "admin" && dbUser.role !== "owner"
+                ? "admin"
+                : dbUser.role;
 
-          if (isOwner && dbUser.role !== "owner") {
+          if (role !== dbUser.role) {
             await prisma.user.update({
               where: { id: dbUser.id },
-              data: { role: "owner" },
+              data: { role },
             });
           }
 
