@@ -16,9 +16,12 @@ echo "[2/6] Importing image into K8s..."
 nerdctl save rizer001-site:latest | ctr -n k8s.io images import -
 
 # 3. Apply K8s manifests
+# NOTE: k8s/secret.yaml is a TEMPLATE and is intentionally NOT applied here.
+# Applying it would overwrite the live rizer001-env secret with placeholder
+# values (NEXTAUTH_SECRET=DATABASE_URL=...), breaking auth and DB access.
+# The live secret is managed in-cluster; the real DB URL also lives in .env.
 echo "[3/6] Applying manifests..."
 kubectl apply -f /opt/websites/rizer001-site/k8s/namespace.yaml
-kubectl apply -f /opt/websites/rizer001-site/k8s/secret.yaml
 kubectl apply -f /opt/websites/rizer001-site/k8s/clusterissuer.yaml
 kubectl apply -f /opt/websites/rizer001-site/k8s/service.yaml
 kubectl apply -f /opt/websites/rizer001-site/k8s/statefulset.yaml
