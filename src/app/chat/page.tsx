@@ -20,6 +20,11 @@ interface ServerPreview {
   online: boolean;
   configured: boolean;
   description: string | null;
+  webhook?: {
+    configured: boolean;
+    valid: boolean;
+    name: string | null;
+  };
 }
 
 export default function ChatPage() {
@@ -502,7 +507,10 @@ export default function ChatPage() {
                 <div className="flex items-center justify-between text-sm">
                   <span style={{ color: "var(--text-secondary)" }}>Webhook</span>
                   <span className="font-bold text-xs" style={{ color: "var(--text-muted)" }}>
-                    {totalCount > 0 ? <span style={{ color: "var(--accent-green)" }}>Active</span> : "Not configured"}
+                    {previewLoading ? <span>...</span>
+                    : preview?.webhook?.valid ? <span style={{ color: "var(--accent-green)" }}>Active</span>
+                    : preview?.webhook?.configured ? <span style={{ color: "var(--accent-pink)" }}>Invalid</span>
+                    : "Not configured"}
                   </span>
                 </div>
               </div>
