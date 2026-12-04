@@ -17,7 +17,7 @@ async function getRepoCount() {
     });
     if (!res.ok) return 0;
     const repos = await res.json();
-    return repos.filter((r: any) => !r.fork && !r.archived).length;
+    return Array.isArray(repos) ? repos.length : 0;
   } catch {
     return 0;
   }

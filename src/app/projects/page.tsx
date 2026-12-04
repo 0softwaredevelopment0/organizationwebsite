@@ -27,8 +27,8 @@ async function getAllRepos() {
     if (!res.ok) throw new Error("GitHub API error");
 
     const repos = await res.json();
+    if (!Array.isArray(repos)) throw new Error("Unexpected GitHub API response");
     return repos
-      .filter((r: any) => !r.fork && !r.archived)
       .sort((a: any, b: any) => b.stargazers_count - a.stargazers_count)
       .map((repo: any) => ({
         name: repo.name,
