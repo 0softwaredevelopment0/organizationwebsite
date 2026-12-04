@@ -36,7 +36,7 @@ The organization website — a public face for the **[Software Development](http
 - **Discord Chat** — send messages via webhook, message history in DB
 - **GitHub Activity** — event logs with pagination, repo tabs, commit display
 - **Admin Panel** — user management, roles (Owner/Admin), news, Discord webhook config
-- **Authentication** — login via GitHub OAuth
+- **Authentication** — sign in with GitHub, Discord or Google OAuth
 
 ## 🚀 Tech Stack
 
@@ -68,9 +68,24 @@ Environment variables (`.env`):
 
 | Variable | Purpose |
 |----------|---------|
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub OAuth app (sign-in) |
+| `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | Discord OAuth app (sign-in) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth client (sign-in) |
+| `NEXTAUTH_SECRET` | NextAuth JWT/session encryption secret |
+| `NEXTAUTH_URL` | Public site URL, e.g. `https://rizer001.opik.net` |
 | `GITHUB_TOKEN` | GitHub API token (higher rate limits) |
 | `GITHUB_USERNAME` | GitHub org name to fetch repos/activity for |
 | `DISCORD_WEBHOOK_URL` | Discord webhook for news cross-posting and chat |
+
+OAuth redirect (callback) URLs to register for each provider:
+
+```
+https://rizer001.opik.net/api/auth/callback/github
+https://rizer001.opik.net/api/auth/callback/discord
+https://rizer001.opik.net/api/auth/callback/google
+```
+
+For local development use `http://localhost:3000/api/auth/callback/<provider>`.
 
 ## 🐳 Docker
 
