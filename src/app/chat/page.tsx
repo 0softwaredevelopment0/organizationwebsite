@@ -372,7 +372,7 @@ export default function ChatPage() {
                       placeholder={lockedDown ? "Chat is locked down" : "Write a message..."} maxLength={2000}
                       className="flex-1 px-4 py-3 rounded-xl border text-sm outline-none transition-all focus:border-[var(--accent-cyan)]"
                       style={{ background: "var(--bg-primary)", borderColor: "var(--border-color)", color: "var(--text-primary)" }}
-                      disabled={sending || cooldownLeftMs > 0 || lockedDown} />
+                      disabled={sending || lockedDown} />
                     <button type="submit" disabled={sending || !input.trim() || cooldownLeftMs > 0 || lockedDown}
                       className="px-6 py-3 rounded-xl font-semibold text-sm transition-all hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
                       style={{ background: !input.trim() || cooldownLeftMs > 0 || lockedDown ? "var(--bg-primary)" : "linear-gradient(135deg, #5865f2, var(--accent-purple))",
