@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
+import DiscordWidget from "@/components/DiscordWidget";
 
 interface ChatMsg {
   id: string;
@@ -386,22 +387,18 @@ export default function ChatPage() {
 
           {/* Sidebar */}
           <div className="space-y-6">
-            <div className="rounded-2xl border p-6" style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}>
-              <div className="text-4xl mb-4" style={{ color: "#5865f2" }}><i className="fa-brands fa-discord"></i></div>
-              <h3 className="text-xl font-extrabold mb-3" style={{ background: "linear-gradient(135deg, #5865f2, var(--accent-purple))", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}>
-                Discord Server
-              </h3>
-              <p className="text-sm mb-5 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                Join the server! We discuss development, Minecraft, projects, and just hang out.
-              </p>
-              <div className="space-y-2.5 mb-6">
-                {[{ icon: "fa-headset", text: "Project support" }, { icon: "fa-bullhorn", text: "Updates & announcements" }, { icon: "fa-comments", text: "Chat with the developer" }, { icon: "fa-flask", text: "Test new features" }]
-                  .map((f) => (
-                    <div key={f.text} className="flex items-center gap-3 text-sm" style={{ color: "var(--text-secondary)" }}>
-                      <i className={`fa-solid ${f.icon}`} style={{ color: "#5865f2", width: "16px" }}></i>
-                      <span>{f.text}</span>
-                    </div>
-                  ))}
+            <div className="rounded-2xl border p-4 sm:p-6" style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}>
+              <div className="flex items-center gap-3 mb-4">
+                <div className="text-3xl" style={{ color: "#5865f2" }}><i className="fa-brands fa-discord"></i></div>
+                <h3 className="text-xl font-extrabold" style={{ background: "linear-gradient(135deg, #5865f2, var(--accent-purple))", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}>
+                  Discord Server
+                </h3>
+              </div>
+              <div
+                className="rounded-xl overflow-hidden border mb-5 mx-auto w-full"
+                style={{ borderColor: "var(--border-color)", background: "var(--bg-primary)", maxWidth: "350px" }}
+              >
+                <DiscordWidget />
               </div>
               <a href={DISCORD_INVITE} target="_blank" rel="noopener"
                 className="flex items-center justify-center gap-2 w-full py-3.5 rounded-full text-sm font-bold transition-all hover:scale-105"
