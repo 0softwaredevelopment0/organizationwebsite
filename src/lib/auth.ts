@@ -16,7 +16,39 @@ function siteUserId(provider: string, providerAccountId: string): string {
   return `${provider}:${providerAccountId}`;
 }
 
+function parseList(value: string | undefined): string[] {
+  return (value || "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+}
+
 const AUTH_PROVIDERS = new Set(["github", "discord", "google"]);
+
+function isOwnerIdentity({
+  provider,
+  providerAccountId,
+  email,
+  username,
+}: {
+  provider: string | null | undefined;
+  providerAccountId: string | null | undefined;
+  email: string | null | undefined;
+  username: string | null | undefined;
+}): boolean {
+  const ownerUsername = process.env.OWNER_USERNAME?.trim();
+  const ownerEmails = parseList(process.env.OWNER_EMAILS);
+  const ownerDiscordIds = parseList(process.env.OWNER_DISCORD_IDS);
+  const normalizedEmail = email?.toLowerCase() || "";
+
+  if (provider === "github" && ownerUsername && username === ownerUsername) {
+    return true;
+  }
+  if (provider === "discord" && providerAccountId && ownerDiscordIds.includes(providerAccountId)) {
+    return true;
+  }
+  return Boolean(normalizedEmail && ownerEmails.includes(normalizedEmail));
+}
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -54,10 +86,12 @@ export const authOptions: NextAuthOptions = {
               : account.provider === "discord"
                 ? profileData?.username || null
                 : null;
-          const ownerUsername = process.env.OWNER_USERNAME;
-          const isOwner =
-            account.provider === "github" &&
-            Boolean(username && ownerUsername && username === ownerUsername);
+          const isOwner = isOwnerIdentity({
+            provider: account.provider,
+            providerAccountId: providerId,
+            email: user.email,
+            username,
+          });
 
           const existingUser = await prisma.user.findUnique({
             where: { id: userId },
@@ -115,6 +149,7 @@ export const authOptions: NextAuthOptions = {
 
     async jwt({ token, account, user }) {
       if (account?.providerAccountId) {
+        token.provider = account.provider;
         // signIn stores the resolved site id on `user` (email-linked accounts
         // reuse an existing row); fall back to the provider-derived id.
         token.id = user?.id || siteUserId(account.provider, account.providerAccountId);
@@ -125,28 +160,46 @@ export const authOptions: NextAuthOptions = {
       // (not just on login, so owner/admin role applies instantly)
       // Use token.id or token.sub (for old tokens without id)
       const userId = token.id || token.sub;
-      if (userId) {
-        try {
-          const dbUser = await prisma.user.findUnique({
-            where: { id: userId as string },
-            select: { role: true, username: true },
-          });
+      try {
+        let dbUser = userId
+          ? await prisma.user.findUnique({
+              where: { id: userId as string },
+              select: { id: true, role: true, username: true, email: true },
+            })
+          : null;
 
-          if (dbUser) {
-            token.role = dbUser.role;
-            // If this user is owner (checked by username) but DB role is not owner — fix it
-            const ownerUsername = process.env.OWNER_USERNAME;
-            if (ownerUsername && dbUser.username === ownerUsername && dbUser.role !== "owner") {
-              await prisma.user.update({
-                where: { id: userId as string },
-                data: { role: "owner" },
-              });
-              token.role = "owner";
-            }
-          }
-        } catch (err) {
-          console.error("Failed to read user role from DB:", err);
+        // Self-heal tokens issued before email linking existed (e.g. an old
+        // Google session whose id is google:<sub> but the person already has
+        // a GitHub row with the same email).
+        if (!dbUser && token.email) {
+          dbUser = await prisma.user.findUnique({
+            where: { email: token.email as string },
+            select: { id: true, role: true, username: true, email: true },
+          });
+          if (dbUser) token.id = dbUser.id;
         }
+
+        if (dbUser) {
+          const isOwner = isOwnerIdentity({
+            provider: token.provider as string | undefined,
+            providerAccountId: (token.sub as string | undefined) || null,
+            email: dbUser.email || (token.email as string | undefined),
+            username: dbUser.username,
+          });
+          const role = isOwner ? "owner" : dbUser.role;
+
+          if (isOwner && dbUser.role !== "owner") {
+            await prisma.user.update({
+              where: { id: dbUser.id },
+              data: { role: "owner" },
+            });
+          }
+
+          token.id = dbUser.id;
+          token.role = role;
+        }
+      } catch (err) {
+        console.error("Failed to read user role from DB:", err);
       }
 
       return token;
