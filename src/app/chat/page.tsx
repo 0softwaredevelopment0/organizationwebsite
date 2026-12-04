@@ -36,35 +36,49 @@ export default function ChatPage() {
   const [showPurgeModal, setShowPurgeModal] = useState(false);
   const [purgeConfirmed, setPurgeConfirmed] = useState(false);
   const [purging, setPurging] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
+  const [cooldownLeftMs, setCooldownLeftMs] = useState(0);
   const [queueDepth, setQueueDepth] = useState(0);
+  const [lockedDown, setLockedDown] = useState(false);
+  const cooldownUntilRef = useRef(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const DISCORD_INVITE = "https://dsc.gg/softwaredev";
-  const isAdmin = session?.user?.role === "admin";
+  const isAdmin = session?.user?.role === "admin" || session?.user?.role === "owner";
 
-  // Cooldown timer: every 2s cooldown decreases by 1
+  // Fixed 1s cooldown after each send, displayed with 0.1s precision.
   useEffect(() => {
-    if (cooldown <= 0) return;
+    if (cooldownLeftMs <= 0) return;
     const interval = setInterval(() => {
-      setCooldown((prev) => Math.max(0, prev - 1));
-    }, 2000);
+      const left = Math.max(0, cooldownUntilRef.current - Date.now());
+      setCooldownLeftMs(left);
+    }, 100);
     return () => clearInterval(interval);
-  }, [cooldown > 0]);
+  }, [cooldownLeftMs > 0]);
 
-  // Fetch queue depth periodically
+  // Poll the global send queue and the admin lockdown flag.
   useEffect(() => {
     if (!session) return;
-    const interval = setInterval(async () => {
+    let cancelled = false;
+
+    const poll = async () => {
       try {
         const res = await fetch("/api/discord/send");
         if (res.ok) {
           const data = await res.json();
-          setQueueDepth(data.queueDepth ?? 0);
+          if (!cancelled) {
+            setQueueDepth(data.queueDepth ?? 0);
+            setLockedDown(Boolean(data.lockedDown));
+          }
         }
       } catch {}
-    }, 2000);
-    return () => clearInterval(interval);
+    };
+
+    poll();
+    const interval = setInterval(poll, 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [session]);
 
   useEffect(() => {
@@ -103,7 +117,8 @@ export default function ChatPage() {
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || sending || cooldown > 0) return;
+    const text = input.trim();
+    if (!text || sending || cooldownLeftMs > 0 || lockedDown) return;
 
     setSending(true);
     setSendStatus("idle");
@@ -111,28 +126,32 @@ export default function ChatPage() {
       const res = await fetch("/api/discord/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: input.trim() }),
+        body: JSON.stringify({ content: text }),
       });
-      if (!res.ok) throw new Error("Failed");
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
-      if (data.queued) {
-        // Message queued
-        setQueueDepth(data.queueDepth ?? 1);
-        setSendStatus("sent");
-        setInput("");
-        setTimeout(() => setSendStatus("idle"), 3000);
-      } else {
-        if (data.message) setMessages((prev) => [...prev, data.message]);
-        if (data.totalCount !== undefined) setTotalCount(data.totalCount);
-        if (data.queueDepth !== undefined) setQueueDepth(data.queueDepth);
-        setSendStatus("sent");
-        setInput("");
-        setTimeout(() => setSendStatus("idle"), 3000);
-
-        // Add cooldown: +1s per sent message (minimum 1)
-        setCooldown((prev) => prev + 1);
+      if (!res.ok) {
+        if (res.status === 403 && data.lockedDown) {
+          setLockedDown(true);
+        }
+        if (res.status === 429) {
+          const retryMs = typeof data.retryAfterMs === "number" ? data.retryAfterMs : 1000;
+          cooldownUntilRef.current = Date.now() + retryMs;
+          setCooldownLeftMs(retryMs);
+        }
+        throw new Error(data.error || "Failed");
       }
+
+      if (data.message) setMessages((prev) => [...prev, data.message]);
+      if (data.totalCount !== undefined) setTotalCount(data.totalCount);
+      if (data.queueDepth !== undefined) setQueueDepth(data.queueDepth);
+
+      const cooldownMs = typeof data.cooldownMs === "number" ? data.cooldownMs : 1000;
+      cooldownUntilRef.current = Date.now() + cooldownMs;
+      setCooldownLeftMs(cooldownMs);
+      setSendStatus("sent");
+      setInput("");
+      setTimeout(() => setSendStatus("idle"), 3000);
     } catch {
       setSendStatus("error");
       setTimeout(() => setSendStatus("idle"), 3000);
@@ -335,23 +354,43 @@ export default function ChatPage() {
             <div className="rounded-2xl border p-5" style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}>
               {session ? (
                 <>
+                  {lockedDown && (
+                    <div
+                      className="mb-3 flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold"
+                      style={{
+                        background: "rgba(239,68,68,0.1)",
+                        border: "1px solid rgba(239,68,68,0.25)",
+                        color: "var(--accent-pink)",
+                      }}
+                    >
+                      <i className="fa-solid fa-lock"></i>
+                      LOCKDOWN — message sending is disabled by an administrator
+                    </div>
+                  )}
                   <form onSubmit={handleSend} className="flex gap-3">
-                    <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Write a message..." maxLength={2000}
+                    <input value={input} onChange={(e) => setInput(e.target.value)}
+                      placeholder={lockedDown ? "Chat is locked down" : "Write a message..."} maxLength={2000}
                       className="flex-1 px-4 py-3 rounded-xl border text-sm outline-none transition-all focus:border-[var(--accent-cyan)]"
                       style={{ background: "var(--bg-primary)", borderColor: "var(--border-color)", color: "var(--text-primary)" }}
-                      disabled={sending || cooldown > 0} />
-                    <button type="submit" disabled={sending || !input.trim() || cooldown > 0}
+                      disabled={sending || cooldownLeftMs > 0 || lockedDown} />
+                    <button type="submit" disabled={sending || !input.trim() || cooldownLeftMs > 0 || lockedDown}
                       className="px-6 py-3 rounded-xl font-semibold text-sm transition-all hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
-                      style={{ background: !input.trim() || cooldown > 0 ? "var(--bg-primary)" : "linear-gradient(135deg, #5865f2, var(--accent-purple))",
-                        color: !input.trim() || cooldown > 0 ? "var(--text-muted)" : "#fff", border: !input.trim() || cooldown > 0 ? "1px solid var(--border-color)" : "none" }}
+                      style={{ background: !input.trim() || cooldownLeftMs > 0 || lockedDown ? "var(--bg-primary)" : "linear-gradient(135deg, #5865f2, var(--accent-purple))",
+                        color: !input.trim() || cooldownLeftMs > 0 || lockedDown ? "var(--text-muted)" : "#fff", border: !input.trim() || cooldownLeftMs > 0 || lockedDown ? "1px solid var(--border-color)" : "none" }}
                     >
                       {sending ? <i className="fa-solid fa-spinner fa-spin"></i>
                       : sendStatus === "sent" ? <i className="fa-solid fa-check" style={{ color: "var(--accent-green)" }}></i>
                       : sendStatus === "error" ? <i className="fa-solid fa-xmark" style={{ color: "var(--accent-pink)" }}></i>
-                      : cooldown > 0 ? <i className="fa-solid fa-hourglass-half"></i>
+                      : lockedDown ? <i className="fa-solid fa-lock"></i>
+                      : cooldownLeftMs > 0 ? <i className="fa-solid fa-hourglass-half"></i>
                       : <i className="fa-solid fa-paper-plane"></i>}
                       <span className="ml-2 hidden sm:inline">
-                        {sending ? "Sending..." : sendStatus === "sent" ? "Sent" : sendStatus === "error" ? "Error" : cooldown > 0 ? `${cooldown}s` : "Send"}
+                        {sending ? "Sending..."
+                          : sendStatus === "sent" ? "Sent"
+                          : sendStatus === "error" ? "Error"
+                          : lockedDown ? "Locked"
+                          : cooldownLeftMs > 0 ? `${(Math.min(cooldownLeftMs, 1000) / 1000).toFixed(1)}s`
+                          : "Send"}
                       </span>
                     </button>
                   </form>
@@ -359,14 +398,18 @@ export default function ChatPage() {
                   {/* Cooldown + Queue indicators */}
                   <div className="flex items-center gap-4 mt-3 text-xs" style={{ color: "var(--text-muted)" }}>
                     <span className="flex items-center gap-1.5">
-                      <i className={`fa-solid ${cooldown > 1 ? "fa-hourglass-half" : "fa-circle"}`}
-                        style={{ color: cooldown > 1 ? "var(--accent-orange)" : "var(--accent-green)" }}>
+                      <i className={`fa-solid ${cooldownLeftMs > 0 ? "fa-hourglass-half" : "fa-circle"}`}
+                        style={{ color: cooldownLeftMs > 0 ? "var(--accent-orange)" : "var(--accent-green)" }}>
                       </i>
-                      CD: {cooldown > 1 ? `${cooldown}s` : "1s"}
+                      CD: {(Math.min(cooldownLeftMs, 1000) / 1000).toFixed(1)}s
                     </span>
                     <span className="flex items-center gap-1.5">
                       <i className="fa-solid fa-list-ol" style={{ color: queueDepth > 0 ? "var(--accent-cyan)" : undefined }}></i>
                       Queue: {queueDepth}
+                    </span>
+                    <span className="ml-auto flex items-center gap-1.5">
+                      <i className="fa-solid fa-gauge-simple-high"></i>
+                      1 msg/sec
                     </span>
                   </div>
                 </>

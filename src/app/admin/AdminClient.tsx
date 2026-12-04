@@ -280,6 +280,9 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
               </Link>
             </div>
 
+            {/* Chat lockdown */}
+            <ChatLockdownPanel />
+
             {/* Webhook config */}
             <DiscordWebhookConfig />
 
@@ -321,6 +324,107 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
             <h2 className="text-xl font-bold mb-6">GitHub Activity</h2>
             <GitHubLogs />
           </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ChatLockdownPanel() {
+  const [lockedDown, setLockedDown] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetch("/api/admin/settings")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setLockedDown(data.CHAT_LOCKDOWN === "1");
+      })
+      .catch(() => setError("Failed to load lockdown state"))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const toggleLockdown = async () => {
+    const next = !lockedDown;
+    setSaving(true);
+    setError("");
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: "CHAT_LOCKDOWN", value: next ? "1" : "0" }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      setLockedDown(next);
+    } catch {
+      setError("Failed to update lockdown");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="p-6 rounded-2xl border mb-6"
+      style={{
+        background: "var(--bg-card)",
+        borderColor: lockedDown ? "rgba(239,68,68,0.35)" : "var(--border-color)",
+      }}
+    >
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h3 className="font-semibold mb-1 flex items-center gap-2">
+            <i className="fa-solid fa-lock" style={{ color: lockedDown ? "var(--accent-pink)" : "var(--accent-cyan)" }}></i>
+            Chat Lockdown
+          </h3>
+          <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+            {lockedDown
+              ? "Chat sending is disabled for everyone. Message history stays available."
+              : "Lock down the site chat to stop all users from sending messages."}
+          </p>
+        </div>
+        <span
+          className="px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5"
+          style={{
+            background: lockedDown ? "rgba(239,68,68,0.12)" : "rgba(16,185,129,0.12)",
+            color: lockedDown ? "var(--accent-pink)" : "var(--accent-green)",
+            border: "1px solid",
+            borderColor: lockedDown ? "rgba(239,68,68,0.25)" : "rgba(16,185,129,0.25)",
+          }}
+        >
+          <i className={`fa-solid ${lockedDown ? "fa-lock" : "fa-lock-open"}`}></i>
+          {loading ? "..." : lockedDown ? "LOCKED" : "OPEN"}
+        </span>
+      </div>
+
+      <div className="mt-4 flex items-center gap-3 flex-wrap">
+        <button
+          onClick={toggleLockdown}
+          disabled={loading || saving}
+          className="px-5 py-2.5 rounded-xl text-sm font-semibold transition-all hover:scale-105 disabled:opacity-50"
+          style={{
+            background: lockedDown
+              ? "linear-gradient(135deg, var(--accent-green), #059669)"
+              : "linear-gradient(135deg, var(--accent-pink), #ef4444)",
+            color: "#fff",
+          }}
+        >
+          {saving ? (
+            <i className="fa-solid fa-spinner fa-spin"></i>
+          ) : lockedDown ? (
+            <i className="fa-solid fa-lock-open"></i>
+          ) : (
+            <i className="fa-solid fa-lock"></i>
+          )}
+          <span className="ml-2">{lockedDown ? "Lift lockdown" : "Lock down chat"}</span>
+        </button>
+        {error && <span className="text-xs" style={{ color: "var(--accent-pink)" }}>{error}</span>}
+        {!loading && !error && (
+          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+            Applies immediately to the /chat send form.
+          </span>
         )}
       </div>
     </div>
@@ -442,7 +546,7 @@ function DiscordSendPanel() {
       const res = await fetch("/api/discord/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: message.trim() }),
+        body: JSON.stringify({ content: message.trim(), bypassLockdown: true }),
       });
       if (!res.ok) throw new Error("Failed");
       setStatus("sent");
