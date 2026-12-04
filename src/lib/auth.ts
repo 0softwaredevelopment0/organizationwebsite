@@ -63,14 +63,30 @@ export const authOptions: NextAuthOptions = {
             where: { id: userId },
           });
 
-          if (existingUser) {
+          // Link providers by verified email instead of failing on the unique
+          // User.email constraint. The resolved site id is written back to
+          // `user.id` so the JWT callback uses the same row.
+          let siteUser = existingUser;
+          if (!siteUser && user.email) {
+            const byEmail = await prisma.user.findUnique({
+              where: { email: user.email },
+            });
+            if (byEmail) {
+              siteUser = byEmail;
+            }
+          }
+
+          if (siteUser) {
+            // Keep the NextAuth user id in sync with the site row so the JWT
+            // callback resolves the same user.
+            user.id = siteUser.id;
             // Owner must always be owner in DB (protection against removal)
-            const role = isOwner ? "owner" : existingUser.role;
+            const role = isOwner ? "owner" : siteUser.role;
             await prisma.user.update({
-              where: { id: userId },
+              where: { id: siteUser.id },
               data: {
                 name: user.name,
-                username: username || existingUser.username,
+                username: username || siteUser.username,
                 image: user.image,
                 email: user.email,
                 role,
@@ -78,6 +94,7 @@ export const authOptions: NextAuthOptions = {
             });
           } else {
             const role = isOwner ? "owner" : "user";
+            user.id = userId;
             await prisma.user.create({
               data: {
                 id: userId,
@@ -96,9 +113,11 @@ export const authOptions: NextAuthOptions = {
       return true;
     },
 
-    async jwt({ token, account }) {
+    async jwt({ token, account, user }) {
       if (account?.providerAccountId) {
-        token.id = siteUserId(account.provider, account.providerAccountId);
+        // signIn stores the resolved site id on `user` (email-linked accounts
+        // reuse an existing row); fall back to the provider-derived id.
+        token.id = user?.id || siteUserId(account.provider, account.providerAccountId);
         token.role = "user";
       }
 
