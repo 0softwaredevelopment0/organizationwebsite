@@ -1,40 +1,68 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { getWebhookUrl } from "@/lib/discord";
 import { prisma } from "@/lib/prisma";
+import { getSetting } from "@/lib/settings";
+import {
+  enqueueDiscordMessage,
+  getCooldownRemainingMs,
+  getQueueDepth,
+  markUserSend,
+  USER_COOLDOWN_MS,
+} from "@/lib/discord-queue";
 
-// Global queue: count how many messages were sent in the last second
-const sendTimestamps: number[] = [];
-const QUEUE_WINDOW_MS = 1000;
-const MAX_PER_WINDOW = 1; // 1 message per second
+const isStaff = (role: string | null | undefined) => role === "admin" || role === "owner";
 
-function getQueueDepth(): number {
-  const now = Date.now();
-  // Remove old timestamps
-  while (sendTimestamps.length > 0 && sendTimestamps[0] < now - QUEUE_WINDOW_MS) {
-    sendTimestamps.shift();
-  }
-  return sendTimestamps.length;
+async function isLockedDown(): Promise<boolean> {
+  return (await getSetting("CHAT_LOCKDOWN")) === "1";
 }
 
 export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user) {
+    if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { content } = await req.json();
-    if (!content || typeof content !== "string" || content.trim().length === 0) {
+    const body = await req.json().catch(() => ({}));
+    const content = typeof body.content === "string" ? body.content : "";
+    const bypassLockdown = body.bypassLockdown === true;
+
+    if (content.trim().length === 0) {
       return NextResponse.json({ error: "Message cannot be empty" }, { status: 400 });
     }
-
     if (content.length > 2000) {
       return NextResponse.json({ error: "Message too long (max 2000 chars)" }, { status: 400 });
     }
 
-    // Always save to DB (even if queue is full)
+    // Lockdown is checked in the DB on every send so an admin toggle applies
+    // immediately. The admin "test message" panel may bypass it, but only for
+    // a verified admin/owner.
+    if (await isLockedDown()) {
+      let allowed = false;
+      if (bypassLockdown) {
+        const dbUser = await prisma.user
+          .findUnique({ where: { id: session.user.id }, select: { role: true } })
+          .catch(() => null);
+        allowed = isStaff(dbUser?.role ?? session.user.role);
+      }
+      if (!allowed) {
+        return NextResponse.json(
+          { error: "Chat is locked down by an administrator", lockedDown: true },
+          { status: 403 }
+        );
+      }
+    }
+
+    // Fixed 1s per-user cooldown, enforced server-side too.
+    const remaining = getCooldownRemainingMs(session.user.id);
+    if (remaining > 0) {
+      return NextResponse.json(
+        { error: "Cooldown active", retryAfterMs: remaining, cooldownMs: USER_COOLDOWN_MS },
+        { status: 429 }
+      );
+    }
+
     const chatMessage = await prisma.chatMessage.create({
       data: {
         authorId: session.user.id,
@@ -43,37 +71,23 @@ export async function POST(req: NextRequest) {
         content: content.trim(),
       },
     });
+    markUserSend(session.user.id);
 
-    // Count total messages
     const totalCount = await prisma.chatMessage.count();
 
-    // Send to Discord with queue rate limiting (1 msg/sec)
-    const queueDepth = getQueueDepth();
-    if (queueDepth < MAX_PER_WINDOW) {
-      sendTimestamps.push(Date.now());
-      const webhookUrl = await getWebhookUrl();
-      if (webhookUrl) {
-        const username = session.user.name || "Anonymous";
-        const avatarUrl = session.user.image || undefined;
-
-        const payload = {
-          content: content.trim(),
-          username: `${username} (via site)`,
-          ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
-        };
-
-        fetch(webhookUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }).catch(() => {});
-      }
-    }
-
-    const newQueueDepth = getQueueDepth();
+    const username = session.user.name || "Anonymous";
+    const avatarUrl = session.user.image || undefined;
+    const queueDepth = enqueueDiscordMessage({
+      content: content.trim(),
+      username: `${username} (via site)`,
+      ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
+    });
 
     return NextResponse.json({
       success: true,
+      queued: true,
+      queueDepth,
+      cooldownMs: USER_COOLDOWN_MS,
       message: {
         id: chatMessage.id,
         content: chatMessage.content,
@@ -84,7 +98,6 @@ export async function POST(req: NextRequest) {
         timestamp: chatMessage.createdAt.toISOString(),
       },
       totalCount,
-      queueDepth: newQueueDepth,
     });
   } catch (error) {
     console.error("Chat send error:", error);
@@ -92,7 +105,8 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// GET /api/discord/send — get current queue depth
+// GET /api/discord/send — current queue depth + chat lockdown state
 export async function GET() {
-  return NextResponse.json({ queueDepth: getQueueDepth() });
+  const lockedDown = await isLockedDown();
+  return NextResponse.json({ queueDepth: getQueueDepth(), lockedDown });
 }
