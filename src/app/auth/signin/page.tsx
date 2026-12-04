@@ -90,13 +90,13 @@ function SignInContent() {
               }}
             >
               <i className="fa-solid fa-circle-exclamation mr-2"></i>
-              No auth providers configured. Add keys to <code className="text-xs px-1 py-0.5 rounded" style={{ background: "rgba(0,0,0,0.3)" }}>.env</code>:
+              No auth providers configured. Add keys to <code className="text-xs px-1 py-0.5 rounded" style={{ background: "var(--code-bg)" }}>.env</code>:
               <br />
-              <code className="text-xs px-1 py-0.5 rounded" style={{ background: "rgba(0,0,0,0.3)" }}>
+              <code className="text-xs px-1 py-0.5 rounded" style={{ background: "var(--code-bg)" }}>
                 DISCORD_CLIENT_ID=<wbr />...
               </code>
               <br />
-              <code className="text-xs px-1 py-0.5 rounded" style={{ background: "rgba(0,0,0,0.3)" }}>
+              <code className="text-xs px-1 py-0.5 rounded" style={{ background: "var(--code-bg)" }}>
                 GITHUB_CLIENT_ID=<wbr />...
               </code>
             </div>

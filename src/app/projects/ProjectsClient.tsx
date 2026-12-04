@@ -98,7 +98,7 @@ export default function ProjectsClient({ repos }: { repos: Repo[] | null }) {
             href={repo.url}
             target="_blank"
             rel="noopener"
-            className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 px-6 py-4 border-b transition-colors hover:bg-white/5"
+            className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 px-6 py-4 border-b transition-colors hover:bg-[var(--hover-bg)]"
             style={{ borderColor: "var(--border-color)", color: "var(--text-primary)" }}
           >
             {/* Name */}

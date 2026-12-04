@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useSession, signIn, signOut } from "next-auth/react";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -22,7 +23,7 @@ export default function Navbar() {
     <nav
       className="fixed top-0 left-0 right-0 z-50 border-b"
       style={{
-        background: "rgba(10, 10, 15, 0.8)",
+        background: "var(--nav-bg)",
         backdropFilter: "blur(20px)",
         borderColor: "var(--border-color)",
         height: "var(--navbar-height)",
@@ -30,12 +31,12 @@ export default function Navbar() {
     >
       <div className="mx-auto h-full flex items-center justify-between px-6" style={{ maxWidth: "1100px" }}>
         {/* Logo */}
-        <Link href="/" className="text-lg font-extrabold gradient-text tracking-tight">
+        <Link href="/" className="text-lg font-extrabold gradient-text tracking-tight whitespace-nowrap">
           &lt;Software Development /&gt;
         </Link>
 
         {/* Desktop Links */}
-        <div className="hidden md:flex items-center gap-2">
+        <div className="hidden lg:flex items-center gap-2">
           {links.map((link) => (
             <Link
               key={link.href}
@@ -49,6 +50,8 @@ export default function Navbar() {
               {link.label}
             </Link>
           ))}
+
+          <ThemeToggle className="ml-2" />
 
           {session ? (
             <div className="flex items-center gap-3 ml-4 pl-4 border-l" style={{ borderColor: "var(--border-color)" }}>
@@ -96,25 +99,28 @@ export default function Navbar() {
           )}
         </div>
 
-        {/* Mobile Toggle */}
-        <button
-          className="md:hidden flex flex-col gap-1.5 p-1 z-50"
-          onClick={() => setMenuOpen(!menuOpen)}
-          aria-label="Menu"
-        >
-          <span
-            className="block w-6 h-0.5 bg-white rounded transition-all"
-            style={{ transform: menuOpen ? "rotate(45deg) translate(4px, 4px)" : "none" }}
-          />
-          <span
-            className="block w-6 h-0.5 bg-white rounded transition-all"
-            style={{ opacity: menuOpen ? 0 : 1 }}
-          />
-          <span
-            className="block w-6 h-0.5 bg-white rounded transition-all"
-            style={{ transform: menuOpen ? "rotate(-45deg) translate(4px, -4px)" : "none" }}
-          />
-        </button>
+        {/* Mobile actions */}
+        <div className="lg:hidden flex items-center gap-2 z-50">
+          <ThemeToggle />
+          <button
+            className="flex flex-col gap-1.5 p-1"
+            onClick={() => setMenuOpen(!menuOpen)}
+            aria-label="Menu"
+          >
+            <span
+              className="block w-6 h-0.5 rounded transition-all"
+              style={{ background: "var(--text-primary)", transform: menuOpen ? "rotate(45deg) translate(4px, 4px)" : "none" }}
+            />
+            <span
+              className="block w-6 h-0.5 rounded transition-all"
+              style={{ background: "var(--text-primary)", opacity: menuOpen ? 0 : 1 }}
+            />
+            <span
+              className="block w-6 h-0.5 rounded transition-all"
+              style={{ background: "var(--text-primary)", transform: menuOpen ? "rotate(-45deg) translate(4px, -4px)" : "none" }}
+            />
+          </button>
+        </div>
       </div>
 
       {/* Mobile Menu */}
@@ -124,7 +130,7 @@ export default function Navbar() {
           <div
             className="fixed top-0 right-0 h-full w-72 z-50 flex flex-col p-8 pt-24 border-l"
             style={{
-              background: "rgba(10, 10, 15, 0.98)",
+              background: "var(--nav-bg-strong)",
               backdropFilter: "blur(20px)",
               borderColor: "var(--border-color)",
             }}

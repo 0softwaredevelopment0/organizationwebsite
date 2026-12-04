@@ -2,6 +2,7 @@
 
 /* ===== CSS VARIABLES ===== */
 :root {
+  color-scheme: dark;
   --bg-primary: #0a0a0f;
   --bg-secondary: #12121a;
   --bg-card: #1a1a2e;
@@ -15,11 +16,41 @@
   --accent-orange: #f59e0b;
   --border-color: rgba(0, 212, 255, 0.1);
   --glow-cyan: 0 0 20px rgba(0, 212, 255, 0.3), 0 0 40px rgba(0, 212, 255, 0.1);
+  --nav-bg: rgba(10, 10, 15, 0.8);
+  --nav-bg-strong: rgba(10, 10, 15, 0.98);
+  --code-bg: rgba(0, 0, 0, 0.3);
+  --hover-bg: rgba(255, 255, 255, 0.05);
+  --particle-rgb: 0, 212, 255;
+  --shadow-color: rgba(0, 0, 0, 0.3);
   --radius-sm: 8px;
   --radius-md: 16px;
   --radius-lg: 24px;
   --radius-full: 9999px;
   --navbar-height: 70px;
+}
+
+/* ===== LIGHT THEME ===== */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-primary: #f5f7fb;
+  --bg-secondary: #ffffff;
+  --bg-card: #ffffff;
+  --text-primary: #12121a;
+  --text-secondary: #45455a;
+  --text-muted: #66667c;
+  --accent-cyan: #0e7490;
+  --accent-purple: #6d28d9;
+  --accent-pink: #db2777;
+  --accent-green: #047857;
+  --accent-orange: #b45309;
+  --border-color: rgba(14, 116, 144, 0.18);
+  --glow-cyan: 0 0 20px rgba(14, 116, 144, 0.12), 0 0 40px rgba(14, 116, 144, 0.05);
+  --nav-bg: rgba(245, 247, 251, 0.82);
+  --nav-bg-strong: rgba(245, 247, 251, 0.98);
+  --code-bg: rgba(2, 6, 23, 0.06);
+  --hover-bg: rgba(14, 116, 144, 0.06);
+  --particle-rgb: 14, 116, 144;
+  --shadow-color: rgba(15, 23, 42, 0.12);
 }
 
 /* ===== RESET ===== */
@@ -41,6 +72,7 @@ body {
   line-height: 1.6;
   overflow-x: hidden;
   min-height: 100vh;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 /* ===== SCROLLBAR ===== */
@@ -78,7 +110,7 @@ body {
 .card:hover {
   transform: translateY(-8px);
   border-color: rgba(0, 212, 255, 0.2);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3), var(--glow-cyan);
+  box-shadow: 0 8px 30px var(--shadow-color), var(--glow-cyan);
 }
 
 /* ===== REDUCED MOTION ===== */

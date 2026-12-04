@@ -46,7 +46,7 @@ function Block({ block }: { block: WikiBlock }) {
       return (
         <pre
           className="mb-6 p-4 rounded-xl overflow-x-auto text-sm font-mono"
-          style={{ background: "rgba(0,0,0,0.35)", border: "1px solid var(--border-color)" }}
+          style={{ background: "var(--code-bg)", border: "1px solid var(--border-color)" }}
         >
           <code style={{ color: "var(--accent-cyan)" }}>{block.text}</code>
         </pre>
