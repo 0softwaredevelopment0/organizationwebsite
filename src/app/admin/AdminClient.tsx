@@ -436,6 +436,7 @@ function DiscordWebhookConfig() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<"idle" | "saved" | "error">("idle");
+  const [testStatus, setTestStatus] = useState<"idle" | "testing" | "valid" | "invalid">("idle");
 
   useEffect(() => {
     fetchSettings();
@@ -453,6 +454,26 @@ function DiscordWebhookConfig() {
       }
     } catch {}
     setLoading(false);
+  };
+
+  const handleTest = async () => {
+    if (!webhookUrl.trim()) {
+      setTestStatus("invalid");
+      setTimeout(() => setTestStatus("idle"), 5000);
+      return;
+    }
+    setTestStatus("testing");
+    try {
+      const res = await fetch("/api/admin/discord/webhook-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: webhookUrl.trim() }),
+      });
+      setTestStatus(res.ok ? "valid" : "invalid");
+    } catch {
+      setTestStatus("invalid");
+    }
+    setTimeout(() => setTestStatus("idle"), 5000);
   };
 
   const handleSave = async () => {
@@ -501,6 +522,30 @@ function DiscordWebhookConfig() {
           }}
           disabled={loading || saving}
         />
+        <button
+          onClick={handleTest}
+          disabled={saving || loading || testStatus === "testing"}
+          className="px-4 py-2.5 rounded-xl text-sm font-semibold border transition-all hover:scale-105 disabled:opacity-50"
+          style={{
+            background: "var(--bg-primary)",
+            borderColor: testStatus === "valid" ? "rgba(16,185,129,0.4)" : testStatus === "invalid" ? "rgba(239,68,68,0.4)" : "var(--border-color)",
+            color: testStatus === "valid" ? "var(--accent-green)" : testStatus === "invalid" ? "var(--accent-pink)" : "var(--text-secondary)",
+          }}
+          title="Test this webhook against Discord before saving"
+        >
+          {testStatus === "testing" ? (
+            <i className="fa-solid fa-spinner fa-spin"></i>
+          ) : testStatus === "valid" ? (
+            <i className="fa-solid fa-circle-check"></i>
+          ) : testStatus === "invalid" ? (
+            <i className="fa-solid fa-circle-xmark"></i>
+          ) : (
+            <i className="fa-solid fa-vial"></i>
+          )}
+          <span className="ml-2 hidden sm:inline">
+            {testStatus === "testing" ? "Testing" : testStatus === "valid" ? "Valid" : testStatus === "invalid" ? "Invalid" : "Test"}
+          </span>
+        </button>
         <button
           onClick={handleSave}
           disabled={saving || loading}
