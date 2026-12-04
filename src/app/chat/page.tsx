@@ -40,6 +40,8 @@ export default function ChatPage() {
   const [queueDepth, setQueueDepth] = useState(0);
   const [lockedDown, setLockedDown] = useState(false);
   const cooldownUntilRef = useRef(0);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const DISCORD_INVITE = "https://dsc.gg/softwaredev";
@@ -85,6 +87,21 @@ export default function ChatPage() {
     fetchMessages();
     fetchPreview();
   }, []);
+
+  // Keep the message list pinned to the newest message unless the user has
+  // scrolled up to read older ones.
+  useEffect(() => {
+    const el = messagesScrollRef.current;
+    if (el && stickToBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages.length, loading]);
+
+  const handleMessagesScroll = () => {
+    const el = messagesScrollRef.current;
+    if (!el) return;
+    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
 
   const fetchMessages = async () => {
     setLoading(true);
@@ -142,7 +159,10 @@ export default function ChatPage() {
         throw new Error(data.error || "Failed");
       }
 
-      if (data.message) setMessages((prev) => [...prev, data.message]);
+      if (data.message) {
+        stickToBottomRef.current = true;
+        setMessages((prev) => [...prev, data.message]);
+      }
       if (data.totalCount !== undefined) setTotalCount(data.totalCount);
       if (data.queueDepth !== undefined) setQueueDepth(data.queueDepth);
 
@@ -300,7 +320,12 @@ export default function ChatPage() {
                 </div>
               </div>
 
-              <div className="divide-y" style={{ borderColor: "var(--border-color)" }}>
+              <div
+                ref={messagesScrollRef}
+                onScroll={handleMessagesScroll}
+                className="divide-y overflow-y-auto"
+                style={{ borderColor: "var(--border-color)", maxHeight: "min(60vh, 520px)" }}
+              >
                 {loading ? (
                   <div className="flex items-center justify-center gap-2 py-16 text-sm" style={{ color: "var(--text-muted)" }}>
                     <i className="fa-solid fa-spinner fa-spin"></i> Loading messages...
