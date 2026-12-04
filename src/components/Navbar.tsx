@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { useSession, signIn, signOut } from "next-auth/react";
+import { useSession, signOut } from "next-auth/react";
 import ThemeToggle from "@/components/ThemeToggle";
 
 export default function Navbar() {
@@ -84,8 +84,8 @@ export default function Navbar() {
               )}
             </div>
           ) : (
-            <button
-              onClick={() => signIn("github")}
+            <Link
+              href="/auth/signin"
               className="ml-4 px-5 py-2 rounded-full text-sm font-semibold transition-all hover:scale-105"
               style={{
                 background: "#24292f",
@@ -93,9 +93,9 @@ export default function Navbar() {
                 boxShadow: "0 4px 15px rgba(36, 41, 47, 0.4)",
               }}
             >
-              <i className="fa-brands fa-github mr-2"></i>
+              <i className="fa-solid fa-right-to-bracket mr-2"></i>
               Sign in
-            </button>
+            </Link>
           )}
         </div>
 
@@ -174,18 +174,19 @@ export default function Navbar() {
                   </button>
                 </>
               ) : (
-                <button
-                  onClick={() => signIn("github")}
-                  className="w-full text-center py-3 rounded-full font-semibold"
+                <Link
+                  href="/auth/signin"
+                  onClick={() => setMenuOpen(false)}
+                  className="block text-center py-3 rounded-full font-semibold"
                   style={{
                     background: "#24292f",
                     color: "#fff",
                     boxShadow: "0 4px 15px rgba(36, 41, 47, 0.4)",
                   }}
                 >
-                  <i className="fa-brands fa-github mr-2"></i>
-                  Sign in with GitHub
-                </button>
+                  <i className="fa-solid fa-right-to-bracket mr-2"></i>
+                  Sign in
+                </Link>
               )}
             </div>
           </div>

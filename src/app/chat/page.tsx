@@ -447,11 +447,11 @@ export default function ChatPage() {
                 <div className="text-center py-3">
                   <p className="text-sm mb-2" style={{ color: "var(--text-secondary)" }}>
                     <i className="fa-solid fa-lock mr-2" style={{ color: "var(--accent-cyan)" }}></i>
-                    Sign in with GitHub to send messages
+                    Sign in to send messages
                   </p>
                   <Link href="/auth/signin" className="inline-flex items-center gap-2 px-5 py-2 rounded-full text-sm font-semibold transition-all hover:scale-105"
                     style={{ background: "#24292f", color: "#fff" }}>
-                    <i className="fa-brands fa-github"></i> Sign in with GitHub
+                    <i className="fa-solid fa-right-to-bracket"></i> Sign in
                   </Link>
                 </div>
               )}

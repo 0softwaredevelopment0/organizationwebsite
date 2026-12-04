@@ -61,8 +61,8 @@ function LoginRequired() {
             boxShadow: "0 4px 15px rgba(36,41,47,0.3)",
           }}
         >
-          <i className="fa-brands fa-github"></i>
-          Sign in with GitHub
+          <i className="fa-solid fa-right-to-bracket"></i>
+          Sign in
         </Link>
 
         <p className="mt-6 text-xs" style={{ color: "var(--text-muted)" }}>
