@@ -53,7 +53,16 @@ function isOwnerIdentity({
 export const authOptions: NextAuthOptions = {
   providers: [
     ...(process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET
-      ? [DiscordProvider({ clientId: process.env.DISCORD_CLIENT_ID, clientSecret: process.env.DISCORD_CLIENT_SECRET })]
+      ? [
+          DiscordProvider({
+            clientId: process.env.DISCORD_CLIENT_ID,
+            clientSecret: process.env.DISCORD_CLIENT_SECRET,
+            // Discord sends iss=https://discord.com (RFC 9207). NextAuth's
+            // bundled openid-client requires the issuer to be configured or
+            // the callback fails with "issuer must be configured on the issuer".
+            issuer: "https://discord.com",
+          }),
+        ]
       : []),
     ...(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET
       ? [GitHubProvider({ clientId: process.env.GITHUB_CLIENT_ID, clientSecret: process.env.GITHUB_CLIENT_SECRET })]
