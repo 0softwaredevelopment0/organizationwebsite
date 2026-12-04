@@ -76,6 +76,9 @@ Environment variables (`.env`):
 | `GITHUB_TOKEN` | GitHub API token (higher rate limits) |
 | `GITHUB_USERNAME` | GitHub org name to fetch repos/activity for |
 | `DISCORD_WEBHOOK_URL` | Discord webhook for news cross-posting and chat |
+| `OWNER_USERNAME` | GitHub username that always receives the `owner` role |
+| `OWNER_EMAILS` | Comma-separated emails that always receive `owner` (any provider) |
+| `OWNER_DISCORD_IDS` | Comma-separated Discord user IDs that always receive `owner` |
 
 OAuth redirect (callback) URLs to register for each provider:
 
