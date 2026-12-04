@@ -23,8 +23,16 @@ export default function ParticlesBackground() {
 
     let animationId: number;
     let particles: Particle[] = [];
+    let particleRgb = "0, 212, 255";
     const mouse = { x: 0, y: 0 };
     let isMouseOnScreen = false;
+
+    const syncColors = () => {
+      const value = getComputedStyle(document.documentElement)
+        .getPropertyValue("--particle-rgb")
+        .trim();
+      if (value) particleRgb = value;
+    };
 
     const resize = () => {
       canvas.width = window.innerWidth;
@@ -68,7 +76,7 @@ export default function ParticlesBackground() {
         // Draw particle
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(0, 212, 255, ${p.alpha})`;
+        ctx.fillStyle = `rgba(${particleRgb}, ${p.alpha})`;
         ctx.fill();
 
         // Draw connections
@@ -80,7 +88,7 @@ export default function ParticlesBackground() {
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(particles[j].x, particles[j].y);
-            ctx.strokeStyle = `rgba(0, 212, 255, ${0.06 * (1 - dist / 130)})`;
+            ctx.strokeStyle = `rgba(${particleRgb}, ${0.06 * (1 - dist / 130)})`;
             ctx.lineWidth = 0.5;
             ctx.stroke();
           }
@@ -100,6 +108,7 @@ export default function ParticlesBackground() {
       isMouseOnScreen = false;
     };
 
+    syncColors();
     resize();
     initParticles();
     draw();
@@ -107,12 +116,14 @@ export default function ParticlesBackground() {
     window.addEventListener("resize", resize);
     window.addEventListener("mousemove", onMouse);
     window.addEventListener("mouseleave", onMouseLeave);
+    window.addEventListener("theme-mode-change", syncColors);
 
     return () => {
       cancelAnimationFrame(animationId);
       window.removeEventListener("resize", resize);
       window.removeEventListener("mousemove", onMouse);
       window.removeEventListener("mouseleave", onMouseLeave);
+      window.removeEventListener("theme-mode-change", syncColors);
     };
   }, []);
 

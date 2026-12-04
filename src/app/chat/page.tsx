@@ -305,7 +305,7 @@ export default function ChatPage() {
                   </div>
                 ) : (
                   messages.map((msg) => (
-                    <div key={msg.id} className="px-5 py-4 hover:bg-white/[0.02] transition-colors">
+                    <div key={msg.id} className="px-5 py-4 hover:bg-[var(--hover-bg)] transition-colors">
                       <div className="flex items-start gap-3">
                         <div className="w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold overflow-hidden"
                           style={{ background: msg.author.avatar ? "transparent" : "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))", color: "#fff" }}

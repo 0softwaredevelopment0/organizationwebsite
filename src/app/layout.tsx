@@ -25,6 +25,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <script
+          // Applies the saved theme before first paint to avoid a flash of the wrong palette.
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var m=localStorage.getItem("theme-mode");if(m!=="dark"&&m!=="system"&&m!=="light")m="dark";var d=m==="system"?(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):m;var r=document.documentElement;r.setAttribute("data-theme",d);r.setAttribute("data-theme-mode",m);r.style.colorScheme=d;}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();`,
+          }}
+        />
         <link
           rel="stylesheet"
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
