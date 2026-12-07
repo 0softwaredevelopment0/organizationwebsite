@@ -55,6 +55,13 @@ export default function Navbar() {
 
           {session ? (
             <div className="flex items-center gap-3 ml-4 pl-4 border-l" style={{ borderColor: "var(--border-color)" }}>
+              <Link
+                href="/account"
+                className="text-sm font-medium transition-colors hover:opacity-80"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Account
+              </Link>
               {(session.user?.role === "admin" || session.user?.role === "owner") && (
                 <Link
                   href="/admin"
@@ -165,6 +172,15 @@ export default function Navbar() {
                       Admin
                     </Link>
                   )}
+                  <Link
+                    href="/account"
+                    onClick={() => setMenuOpen(false)}
+                    className="block text-center py-3 rounded-full font-medium mb-3"
+                    style={{ color: "var(--text-secondary)", border: "1px solid var(--border-color)" }}
+                  >
+                    <i className="fa-solid fa-user mr-2"></i>
+                    Account
+                  </Link>
                   <button
                     onClick={() => signOut()}
                     className="w-full text-center py-3 rounded-full font-medium"

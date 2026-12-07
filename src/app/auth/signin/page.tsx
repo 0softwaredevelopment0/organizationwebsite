@@ -1,6 +1,7 @@
 "use client";
 
 import { signIn, getProviders } from "next-auth/react";
+import { startAuthentication } from "@simplewebauthn/browser";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -10,7 +11,7 @@ type ProviderInfo = {
   name: string;
 };
 
-const PROVIDER_ORDER = ["github", "discord", "google"];
+const PROVIDER_ORDER = ["passkey", "github", "discord", "google"];
 
 const ERROR_MESSAGES: Record<string, string> = {
   OAuthAccountNotLinked:
@@ -50,10 +51,17 @@ function ProviderIcon({ id }: { id: string }) {
   if (id === "github") return <i className="fa-brands fa-github text-xl"></i>;
   if (id === "discord") return <i className="fa-brands fa-discord text-xl"></i>;
   if (id === "google") return <GoogleIcon />;
+  if (id === "passkey") return <i className="fa-solid fa-fingerprint text-xl"></i>;
   return <i className="fa-solid fa-right-to-bracket text-xl"></i>;
 }
 
 const BUTTON_STYLES: Record<string, React.CSSProperties> = {
+  passkey: {
+    background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
+    color: "#fff",
+    border: "1px solid rgba(255,255,255,0.08)",
+    boxShadow: "0 4px 20px rgba(0,212,255,0.3)",
+  },
   github: {
     background: "#24292f",
     color: "#fff",
@@ -81,8 +89,11 @@ function SignInContent() {
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<string | null>(null);
+  const [flowError, setFlowError] = useState<string | null>(null);
+  const [passkeySupported, setPasskeySupported] = useState(true);
 
   useEffect(() => {
+    setPasskeySupported(typeof window !== "undefined" && !!window.PublicKeyCredential);
     getProviders()
       .then((available) => {
         if (available) {
@@ -99,12 +110,59 @@ function SignInContent() {
       .catch(() => setLoading(false));
   }, []);
 
+  const handlePasskeySignIn = async () => {
+    setPending("passkey");
+    setFlowError(null);
+    try {
+      if (!window.PublicKeyCredential) {
+        setFlowError("This browser does not support passkeys. Use one of the other sign-in options.");
+        return;
+      }
+
+      const optionsResponse = await fetch("/api/passkey/login/options", { method: "POST" });
+      if (!optionsResponse.ok) {
+        setFlowError("Could not start passkey sign-in. Please try again.");
+        return;
+      }
+      const options = await optionsResponse.json();
+      const assertion = await startAuthentication({ optionsJSON: options });
+
+      const result = await signIn("passkey", {
+        payload: JSON.stringify({ type: "authentication", response: assertion }),
+        callbackUrl,
+        redirect: false,
+      });
+      if (!result || result.error) {
+        setFlowError(
+          "This passkey could not be verified. It may belong to another site, or you signed in with a provider before registering it.",
+        );
+        return;
+      }
+      window.location.href = result.url || callbackUrl;
+    } catch (error) {
+      const name = error instanceof Error ? error.name : "";
+      setFlowError(
+        name === "NotAllowedError" || name === "AbortError"
+          ? "Passkey sign-in was cancelled."
+          : "Passkey sign-in failed. Please try again or use another provider.",
+      );
+    } finally {
+      setPending(null);
+    }
+  };
+
   const handleSignIn = (providerId: string) => {
+    if (providerId === "passkey") {
+      void handlePasskeySignIn();
+      return;
+    }
     setPending(providerId);
     signIn(providerId, { callbackUrl }).catch(() => setPending(null));
   };
 
-  const errorMessage = error ? ERROR_MESSAGES[error] || "Sign-in failed. Please try again." : null;
+  const errorMessage = error
+    ? ERROR_MESSAGES[error] || "Sign-in failed. Please try again."
+    : flowError;
 
   return (
     <div
@@ -136,7 +194,8 @@ function SignInContent() {
 
           <h1 className="text-2xl font-extrabold mb-2 gradient-text">Sign in</h1>
           <p className="text-sm mb-8" style={{ color: "var(--text-muted)" }}>
-            Continue to Software Development. Pick a provider — no separate password to remember.
+            Continue to Software Development. Use a passkey, or one of the providers — no separate
+            password to remember.
           </p>
         </div>
 
@@ -190,31 +249,46 @@ function SignInContent() {
               ))}
             </div>
           ) : (
-            providers.map((provider) => (
-              <button
-                key={provider.id}
-                onClick={() => handleSignIn(provider.id)}
-                disabled={pending !== null}
-                className="flex items-center justify-center gap-3 w-full py-3.5 px-6 rounded-2xl font-semibold text-base transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-60 disabled:cursor-wait"
-                style={BUTTON_STYLES[provider.id] || BUTTON_STYLES.github}
-              >
-                {pending === provider.id ? (
-                  <i className="fa-solid fa-spinner fa-spin text-xl"></i>
-                ) : (
-                  <ProviderIcon id={provider.id} />
-                )}
-                {pending === provider.id ? "Redirecting..." : `Continue with ${provider.name}`}
-              </button>
-            ))
+            providers
+              .filter((provider) => provider.id !== "passkey" || passkeySupported)
+              .map((provider) => (
+                <button
+                  key={provider.id}
+                  onClick={() => handleSignIn(provider.id)}
+                  disabled={pending !== null}
+                  className="flex items-center justify-center gap-3 w-full py-3.5 px-6 rounded-2xl font-semibold text-base transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-60 disabled:cursor-wait"
+                  style={BUTTON_STYLES[provider.id] || BUTTON_STYLES.github}
+                >
+                  {pending === provider.id ? (
+                    <i className="fa-solid fa-spinner fa-spin text-xl"></i>
+                  ) : (
+                    <ProviderIcon id={provider.id} />
+                  )}
+                  {pending === provider.id
+                    ? provider.id === "passkey"
+                      ? "Waiting for your device..."
+                      : "Redirecting..."
+                    : `Continue with ${provider.name}`}
+                </button>
+              ))
           )}
         </div>
+
+        <p className="mt-5 text-xs leading-relaxed text-center" style={{ color: "var(--text-muted)" }}>
+          No passkey yet? Sign in with a provider once, then add one on your{" "}
+          <Link href="/account" className="underline" style={{ color: "var(--accent-cyan)" }}>
+            account page
+          </Link>
+          .
+        </p>
 
         <div className="mt-8 pt-6 border-t" style={{ borderColor: "var(--border-color)" }}>
           <p className="text-xs leading-relaxed text-center" style={{ color: "var(--text-muted)" }}>
             <i className="fa-solid fa-lock mr-1.5" style={{ color: "var(--accent-green)" }}></i>
-            Authentication happens on the provider&apos;s site. We only receive your public profile,
-            email address and avatar — never your password.
+            With a provider, authentication happens on their site. With a passkey, it happens on your
+            device — we only store the public key, never a password.
           </p>
+
         </div>
       </div>
 
