@@ -417,6 +417,10 @@ export const authOptions: NextAuthOptions = {
         // reuse an existing row); fall back to the provider-derived id.
         token.id = user?.id || siteUserId(account.provider, account.providerAccountId);
         token.role = "user";
+        // A completed sign-in (OAuth cycle or passkey) is a strong proof of
+        // identity; sensitive account changes accept it as a 15-minute
+        // step-up. `account` is only present when a session is first issued.
+        token.authTime = Date.now();
       }
 
       // Always check role from DB on every request
@@ -476,6 +480,7 @@ export const authOptions: NextAuthOptions = {
       if (session.user) {
         session.user.id = token.id as string;
         session.user.role = (token.role as string) || "user";
+        session.user.authTime = typeof token.authTime === "number" ? token.authTime : undefined;
       }
       return session;
     },

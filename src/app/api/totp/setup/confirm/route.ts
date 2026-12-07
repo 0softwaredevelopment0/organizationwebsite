@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { verifyTotp } from "@/lib/totp";
+import { requireStepUp } from "@/lib/stepup";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,9 @@ export async function POST(request: NextRequest) {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const stepUpError = requireStepUp(request, session.user.id);
+  if (stepUpError) return stepUpError;
 
   try {
     const body = await request.json().catch(() => ({}));

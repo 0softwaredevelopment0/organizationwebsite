@@ -5,6 +5,8 @@ declare module "next-auth" {
     user: {
       id: string;
       role: string;
+      /** ms since epoch when this session was first issued (sign-in time) */
+      authTime?: number;
     } & DefaultSession["user"];
   }
 
@@ -16,5 +18,6 @@ declare module "next-auth" {
 declare module "next-auth/jwt" {
   interface JWT {
     role: string;
+    authTime?: number;
   }
 }
