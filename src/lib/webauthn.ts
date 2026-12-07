@@ -23,6 +23,9 @@ export function getWebAuthnConfig() {
 export const CHALLENGE_COOKIE = "webauthn-challenge";
 export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
+/** Hard cap per account: passkeys are sign-in methods, not collectibles. */
+export const MAX_PASSKEYS = 10;
+
 export const challengeCookieOptions = () => {
   const { origin } = getWebAuthnConfig();
   return {

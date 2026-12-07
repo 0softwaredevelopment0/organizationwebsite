@@ -103,6 +103,7 @@ Passkeys are added to an existing account — there is no passkey-only signup:
 
 1. Sign in with GitHub, Discord or Google.
 2. Open `/account` and click **Add passkey** (fingerprint, face, screen lock or a security key).
+   Up to **10** passkeys per account are allowed; the card shows how many slots are used.
 3. Next time, use **Continue with Passkey** on `/auth/signin` — no email needed.
 
 The browser binds a passkey to the public origin, so `NEXTAUTH_URL` (or `PASSKEY_ORIGIN`) must be the

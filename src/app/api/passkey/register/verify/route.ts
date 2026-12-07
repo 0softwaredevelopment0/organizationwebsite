@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   CHALLENGE_COOKIE,
+  MAX_PASSKEYS,
   challengeCookieOptions,
   consumeChallengeFromRequest,
   getWebAuthnConfig,
@@ -48,6 +49,15 @@ export async function POST(request: NextRequest) {
     }
 
     const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
+    // Re-check the cap at the last moment (the options request could race with
+    // another registration for the same account).
+    const passkeyCount = await prisma.passkey.count({ where: { userId } });
+    if (passkeyCount >= MAX_PASSKEYS) {
+      return NextResponse.json(
+        { error: `You can register at most ${MAX_PASSKEYS} passkeys. Remove one first.` },
+        { status: 409 },
+      );
+    }
     const passkey = await prisma.passkey.create({
       data: {
         userId,
