@@ -1,5 +1,5 @@
 # ===== Stage 1: Dependencies =====
-FROM node:20-alpine AS deps
+FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 # Prisma schema must be present for the postinstall `prisma generate`
@@ -7,7 +7,7 @@ COPY prisma ./prisma
 RUN npm ci --prefer-offline
 
 # ===== Stage 2: Build =====
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -20,7 +20,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 # ===== Stage 3: Production =====
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production

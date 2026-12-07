@@ -49,6 +49,7 @@ model User {
   accounts Account[]
   sessions Session[]
   news     News[]
+  passkeys Passkey[]
 }
 
 model VerificationToken {
@@ -57,6 +58,37 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+// ===== PASSKEYS (WebAuthn) =====
+// One row per registered authenticator. Passkeys are always attached to an
+// existing account created through OAuth — there is no passkey-only signup.
+model Passkey {
+  id           String    @id @default(cuid())
+  userId       String
+  credentialId String    @unique // base64url credential id from the authenticator
+  publicKey    Bytes
+  counter      BigInt    @default(0)
+  transports   String? // comma-separated hints (usb, nfc, ble, internal, hybrid)
+  deviceType   String? // "singleDevice" | "multiDevice"
+  backedUp     Boolean   @default(false)
+  name         String?
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Short-lived WebAuthn challenge, consumed exactly once by the matching
+// verify route. Kept server-side so an intercepted cookie cannot be replayed.
+model WebAuthnChallenge {
+  id        String   @id @default(cuid())
+  challenge String   @unique
+  type      String // "registration" | "authentication"
+  userId    String?
+  expires   DateTime
 }
 
 // ===== NEWS / BLOG =====

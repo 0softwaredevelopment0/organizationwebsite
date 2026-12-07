@@ -1,8 +1,11 @@
 import { NextAuthOptions } from "next-auth";
+import CredentialsProvider from "next-auth/providers/credentials";
 import DiscordProvider from "next-auth/providers/discord";
 import GitHubProvider from "next-auth/providers/github";
 import GoogleProvider from "next-auth/providers/google";
+import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import { prisma } from "@/lib/prisma";
+import { consumeChallenge, getWebAuthnConfig, parseTransports } from "@/lib/webauthn";
 
 /**
  * Site user id derived from the OAuth account.
@@ -24,6 +27,75 @@ function parseList(value: string | undefined): string[] {
 }
 
 const AUTH_PROVIDERS = new Set(["github", "discord", "google"]);
+
+/**
+ * Passkey sign-in: the browser sends the WebAuthn assertion through the
+ * credentials provider. The assertion is verified against the challenge that
+ * /api/passkey/login/options stored, then the owning account is returned.
+ */
+async function authorizePasskey(
+  credentials: Record<string, string> | undefined,
+  req: { headers?: Record<string, string | string[] | undefined> },
+) {
+  try {
+    if (!credentials?.payload) return null;
+    const payload = JSON.parse(credentials.payload) as {
+      type?: string;
+      response?: { id?: string };
+    };
+    if (payload.type !== "authentication" || !payload.response?.id) return null;
+
+    const cookieHeader = req.headers?.cookie;
+    const challenge = await consumeChallenge(
+      Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader ?? null,
+      "authentication",
+    );
+    if (!challenge) return null;
+
+    const passkey = await prisma.passkey.findUnique({
+      where: { credentialId: payload.response.id },
+      include: { user: true },
+    });
+    if (!passkey) return null;
+
+    const { origin, rpID } = getWebAuthnConfig();
+    const verification = await verifyAuthenticationResponse({
+      response: payload.response as Parameters<typeof verifyAuthenticationResponse>[0]["response"],
+      expectedChallenge: challenge,
+      expectedOrigin: origin,
+      expectedRPID: rpID,
+      credential: {
+        id: passkey.credentialId,
+        publicKey: new Uint8Array(passkey.publicKey),
+        counter: Number(passkey.counter),
+        transports: parseTransports(passkey.transports),
+      },
+      requireUserVerification: false,
+    });
+    if (!verification.verified) return null;
+
+    await prisma.passkey.update({
+      where: { id: passkey.id },
+      data: {
+        counter: BigInt(verification.authenticationInfo.newCounter),
+        lastUsedAt: new Date(),
+        deviceType: verification.authenticationInfo.credentialDeviceType,
+        backedUp: verification.authenticationInfo.credentialBackedUp,
+      },
+    });
+
+    return {
+      id: passkey.user.id,
+      name: passkey.user.name,
+      email: passkey.user.email,
+      image: passkey.user.image,
+      role: passkey.user.role,
+    };
+  } catch (error) {
+    console.error("Passkey sign-in failed:", error);
+    return null;
+  }
+}
 
 function resolveEmailRole(email: string | null | undefined): "owner" | "admin" | null {
   const normalizedEmail = email?.trim().toLowerCase() || "";
@@ -59,6 +131,14 @@ function resolvePrivilegedRole({
 
 export const authOptions: NextAuthOptions = {
   providers: [
+    CredentialsProvider({
+      id: "passkey",
+      name: "Passkey",
+      credentials: {
+        payload: { label: "Passkey assertion", type: "text" },
+      },
+      authorize: authorizePasskey,
+    }),
     ...(process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET
       ? [
           DiscordProvider({

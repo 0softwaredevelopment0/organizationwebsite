@@ -36,7 +36,8 @@ The organization website — a public face for the **[Software Development](http
 - **Discord Chat** — send messages via webhook, message history in DB
 - **GitHub Activity** — event logs with pagination, repo tabs, commit display
 - **Admin Panel** — user management, roles (Owner/Admin), news, Discord webhook config
-- **Authentication** — sign in with GitHub, Discord or Google OAuth
+- **Authentication** — sign in with GitHub, Discord or Google OAuth, or with a passkey
+- **Passkeys** — add WebAuthn passkeys to an existing account and sign in with fingerprint, face, screen lock or a security key
 
 ## 🚀 Tech Stack
 
@@ -79,6 +80,9 @@ Environment variables (`.env`):
 | `OWNER_EMAILS` | Comma-separated emails that always receive `owner` (any provider) |
 | `ADMIN_EMAILS` | Comma-separated emails that always receive `admin` (any provider) |
 | `OWNER_DISCORD_IDS` | Comma-separated Discord user IDs that always receive `owner` |
+| `PASSKEY_ORIGIN` | Optional. Browser-facing origin for passkeys; defaults to `NEXTAUTH_URL` |
+| `PASSKEY_RP_ID` | Optional. WebAuthn Relying Party ID (main domain); defaults to the hostname of `PASSKEY_ORIGIN` |
+| `PASSKEY_RP_NAME` | Optional. Name shown by the browser during passkey prompts; defaults to `Software Development` |
 
 OAuth redirect (callback) URLs to register for each provider:
 
@@ -89,6 +93,19 @@ https://rizer001.opik.net/api/auth/callback/google
 ```
 
 For local development use `http://localhost:3000/api/auth/callback/<provider>`.
+
+## 🔑 Passkeys (WebAuthn)
+
+Passkeys are added to an existing account — there is no passkey-only signup:
+
+1. Sign in with GitHub, Discord or Google.
+2. Open `/account` and click **Add passkey** (fingerprint, face, screen lock or a security key).
+3. Next time, use **Continue with Passkey** on `/auth/signin` — no email needed.
+
+The browser binds a passkey to the public origin, so `NEXTAUTH_URL` (or `PASSKEY_ORIGIN`) must be the
+real HTTPS URL in production. The server stores only the public key, the signature counter and a
+label; the private key stays on the device. Challenges are single-use and expire after 5 minutes.
+`prisma db push` creates the `Passkey` and `WebAuthnChallenge` tables.
 
 ## 🐳 Docker
 
