@@ -44,9 +44,11 @@ function passkeyLabel(passkey: SerializedPasskey) {
 export default function AccountClient({
   user,
   passkeys,
+  totp,
 }: {
   user: AccountUser;
   passkeys: SerializedPasskey[];
+  totp: { enabled: boolean; enabledAt: string | null };
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -54,6 +56,18 @@ export default function AccountClient({
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [totpEnabled, setTotpEnabled] = useState(totp.enabled);
+  const [totpEnabledAt, setTotpEnabledAt] = useState(totp.enabledAt);
+  const [totpSetup, setTotpSetup] = useState<{
+    secret: string;
+    otpauthUrl: string;
+    qrDataUrl: string;
+  } | null>(null);
+  const [totpCode, setTotpCode] = useState("");
+  const [totpBusy, setTotpBusy] = useState<"start" | "confirm" | "disable" | null>(null);
+  const [totpError, setTotpError] = useState<string | null>(null);
+  const [totpNotice, setTotpNotice] = useState<string | null>(null);
 
   const handleAddPasskey = async () => {
     setBusy(true);
@@ -121,6 +135,107 @@ export default function AccountClient({
       setRemoving(null);
     }
   };
+
+  const startTotpSetup = async () => {
+    setTotpBusy("start");
+    setTotpError(null);
+    setTotpNotice(null);
+    try {
+      const response = await fetch("/api/totp/setup/start", { method: "POST" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setTotpError(data?.error || "Could not start two-factor setup.");
+        return;
+      }
+      setTotpSetup(data);
+      setTotpCode("");
+    } catch {
+      setTotpError("Could not start two-factor setup. Please try again.");
+    } finally {
+      setTotpBusy(null);
+    }
+  };
+
+  const confirmTotp = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setTotpBusy("confirm");
+    setTotpError(null);
+    setTotpNotice(null);
+    try {
+      const response = await fetch("/api/totp/setup/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: totpCode }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setTotpError(data?.error || "That code is not valid. Please try again.");
+        return;
+      }
+      setTotpEnabled(true);
+      setTotpEnabledAt(data?.enabledAt || new Date().toISOString());
+      setTotpSetup(null);
+      setTotpCode("");
+      setTotpNotice("Two-factor authentication enabled. OAuth sign-ins now ask for a code.");
+      router.refresh();
+    } catch {
+      setTotpError("Could not enable two-factor authentication. Please try again.");
+    } finally {
+      setTotpBusy(null);
+    }
+  };
+
+  const disableTotp = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (
+      !window.confirm(
+        "Turn off two-factor authentication? OAuth sign-ins will no longer ask for a code.",
+      )
+    ) {
+      return;
+    }
+    setTotpBusy("disable");
+    setTotpError(null);
+    setTotpNotice(null);
+    try {
+      const response = await fetch("/api/totp/disable", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: totpCode }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setTotpError(data?.error || "That code is not valid. Please try again.");
+        return;
+      }
+      setTotpEnabled(false);
+      setTotpEnabledAt(null);
+      setTotpCode("");
+      setTotpNotice("Two-factor authentication disabled.");
+      router.refresh();
+    } catch {
+      setTotpError("Could not disable two-factor authentication. Please try again.");
+    } finally {
+      setTotpBusy(null);
+    }
+  };
+
+  const message = (kind: "error" | "notice", text: string) => (
+    <div
+      className="text-xs p-3 rounded-xl mb-4"
+      style={{
+        background: kind === "error" ? "rgba(236,72,153,0.1)" : "rgba(34,197,94,0.1)",
+        color: kind === "error" ? "var(--accent-pink)" : "var(--accent-green)",
+        border:
+          kind === "error" ? "1px solid rgba(236,72,153,0.2)" : "1px solid rgba(34,197,94,0.2)",
+      }}
+    >
+      <i
+        className={`fa-solid ${kind === "error" ? "fa-triangle-exclamation" : "fa-circle-check"} mr-2`}
+      ></i>
+      {text}
+    </div>
+  );
 
   return (
     <div className="min-h-screen px-6 py-16" style={{ background: "var(--bg-primary)" }}>
@@ -315,6 +430,173 @@ export default function AccountClient({
               Sign out
             </button>
           </div>
+        </div>
+
+        <div
+          className="p-8 sm:p-10 rounded-3xl border mt-6"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
+        >
+          <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
+            <div>
+              <h2 className="text-lg font-bold flex items-center gap-2">
+                <i className="fa-solid fa-shield-halved" style={{ color: "var(--accent-cyan)" }}></i>
+                Two-factor authentication
+              </h2>
+              <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
+                A 6-digit code from an authenticator app is required after GitHub, Discord or Google
+                sign-in. Passkey sign-ins skip it — they are already strong enough.
+              </p>
+            </div>
+            <span
+              className="text-xs font-semibold px-3 py-1 rounded-full"
+              style={{
+                background: totpEnabled ? "rgba(34,197,94,0.1)" : "var(--code-bg)",
+                color: totpEnabled ? "var(--accent-green)" : "var(--text-muted)",
+                border: totpEnabled
+                  ? "1px solid rgba(34,197,94,0.2)"
+                  : "1px solid var(--border-color)",
+              }}
+            >
+              {totpEnabled ? "Enabled" : "Off"}
+            </span>
+          </div>
+
+          {totpError && message("error", totpError)}
+          {totpNotice && message("notice", totpNotice)}
+
+          {totpEnabled ? (
+            <form onSubmit={disableTotp} className="flex flex-col gap-3">
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                Enabled{totpEnabledAt ? ` ${formatDate(totpEnabledAt)}` : ""}. Enter a current code to
+                turn it off. If you lose the authenticator, sign in with a passkey instead.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={7}
+                  value={totpCode}
+                  onChange={(event) => setTotpCode(event.target.value)}
+                  placeholder="Current 6-digit code"
+                  className="flex-1 px-4 py-3 rounded-2xl border text-sm outline-none"
+                  style={{
+                    background: "var(--code-bg)",
+                    borderColor: "var(--border-color)",
+                    color: "var(--text-primary)",
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={totpBusy !== null}
+                  className="px-6 py-3 rounded-2xl font-semibold text-sm disabled:opacity-60 disabled:cursor-wait"
+                  style={{ color: "var(--accent-pink)", border: "1px solid rgba(236,72,153,0.3)" }}
+                >
+                  {totpBusy === "disable" ? (
+                    <i className="fa-solid fa-spinner fa-spin"></i>
+                  ) : (
+                    "Disable 2FA"
+                  )}
+                </button>
+              </div>
+            </form>
+          ) : totpSetup ? (
+            <div className="flex flex-col gap-4">
+              <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+                Scan this QR code with your authenticator app, then enter the code it shows.
+              </p>
+              <div className="flex flex-col sm:flex-row items-start gap-5">
+                <img
+                  src={totpSetup.qrDataUrl}
+                  alt="QR code for the authenticator app"
+                  width={200}
+                  height={200}
+                  className="rounded-xl border shrink-0"
+                  style={{ borderColor: "var(--border-color)", background: "#fff" }}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs mb-2" style={{ color: "var(--text-muted)" }}>
+                    Can&apos;t scan? Enter this secret manually:
+                  </p>
+                  <code
+                    className="block text-xs px-3 py-2 rounded-lg break-all select-all mb-4"
+                    style={{ background: "var(--code-bg)", color: "var(--text-primary)" }}
+                  >
+                    {totpSetup.secret}
+                  </code>
+                  <form onSubmit={confirmTotp} className="flex flex-col gap-3">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={7}
+                      value={totpCode}
+                      onChange={(event) => setTotpCode(event.target.value)}
+                      placeholder="6-digit code"
+                      className="w-full px-4 py-3 rounded-2xl border text-sm outline-none"
+                      style={{
+                        background: "var(--code-bg)",
+                        borderColor: "var(--border-color)",
+                        color: "var(--text-primary)",
+                      }}
+                    />
+                    <div className="flex gap-3">
+                      <button
+                        type="submit"
+                        disabled={totpBusy !== null}
+                        className="px-6 py-3 rounded-2xl font-semibold text-sm disabled:opacity-60 disabled:cursor-wait"
+                        style={{
+                          background:
+                            "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
+                          color: "#fff",
+                        }}
+                      >
+                        {totpBusy === "confirm" ? (
+                          <i className="fa-solid fa-spinner fa-spin"></i>
+                        ) : (
+                          "Confirm and enable"
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={totpBusy !== null}
+                        onClick={() => {
+                          setTotpSetup(null);
+                          setTotpCode("");
+                        }}
+                        className="px-4 py-3 rounded-2xl text-sm font-medium"
+                        style={{ color: "var(--text-muted)", border: "1px solid var(--border-color)" }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={startTotpSetup}
+              disabled={totpBusy !== null}
+              className="px-6 py-3 rounded-2xl font-semibold text-sm transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-60 disabled:cursor-wait"
+              style={{
+                background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
+                color: "#fff",
+              }}
+            >
+              {totpBusy === "start" ? (
+                <>
+                  <i className="fa-solid fa-spinner fa-spin mr-2"></i>
+                  Preparing...
+                </>
+              ) : (
+                <>
+                  <i className="fa-solid fa-mobile-screen mr-2"></i>
+                  Set up 2FA
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -50,6 +50,7 @@ model User {
   sessions Session[]
   news     News[]
   passkeys Passkey[]
+  totp     TotpCredential?
 }
 
 model VerificationToken {
@@ -89,6 +90,32 @@ model WebAuthnChallenge {
   type      String // "registration" | "authentication"
   userId    String?
   expires   DateTime
+}
+
+// ===== TOTP 2FA =====
+// Second factor for OAuth sign-ins (GitHub/Discord/Google). Passkey sign-ins
+// skip it. One row per user; `enabled` is false while setup is in progress.
+model TotpCredential {
+  userId    String    @id
+  secret    String // base32, shown only during setup
+  enabled   Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  enabledAt DateTime?
+  lastUsedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// A pending 2FA step between the OAuth callback and the TOTP code entry page.
+// Short lived, single use, with a small attempt budget.
+model TwoFactorChallenge {
+  id        String   @id @default(cuid())
+  userId    String
+  attempts  Int      @default(0)
+  expires   DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expires])
 }
 
 // ===== NEWS / BLOG =====

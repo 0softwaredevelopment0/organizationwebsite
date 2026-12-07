@@ -6,6 +6,7 @@ import GoogleProvider from "next-auth/providers/google";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import { prisma } from "@/lib/prisma";
 import { consumeChallenge, getWebAuthnConfig, parseTransports } from "@/lib/webauthn";
+import { MAX_TWO_FACTOR_ATTEMPTS, TWO_FACTOR_TTL_MS, verifyTotp } from "@/lib/totp";
 
 /**
  * Site user id derived from the OAuth account.
@@ -97,6 +98,59 @@ async function authorizePasskey(
   }
 }
 
+/**
+ * Second step of an OAuth sign-in for accounts with TOTP enabled. The
+ * challenge row was created by the signIn callback; a valid code completes the
+ * login. Passkey sign-ins never reach this path.
+ */
+async function authorizeTotp(credentials: Record<string, string> | undefined) {
+  try {
+    const challengeId = credentials?.challenge;
+    const code = credentials?.code?.replace(/[\s-]/g, "");
+    if (!challengeId || !code) return null;
+
+    const challenge = await prisma.twoFactorChallenge.findUnique({
+      where: { id: challengeId },
+    });
+    if (!challenge) return null;
+
+    if (challenge.expires.getTime() < Date.now() || challenge.attempts >= MAX_TWO_FACTOR_ATTEMPTS) {
+      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+      return null;
+    }
+
+    // Count the attempt before checking, so wrong guesses burn the budget.
+    await prisma.twoFactorChallenge.update({
+      where: { id: challenge.id },
+      data: { attempts: { increment: 1 } },
+    });
+
+    const credential = await prisma.totpCredential.findUnique({
+      where: { userId: challenge.userId },
+      include: { user: true },
+    });
+    if (!credential || !credential.enabled) return null;
+    if (!verifyTotp(credential.secret, code)) return null;
+
+    await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+    await prisma.totpCredential.update({
+      where: { userId: challenge.userId },
+      data: { lastUsedAt: new Date() },
+    });
+
+    return {
+      id: credential.user.id,
+      name: credential.user.name,
+      email: credential.user.email,
+      image: credential.user.image,
+      role: credential.user.role,
+    };
+  } catch (error) {
+    console.error("TOTP sign-in failed:", error);
+    return null;
+  }
+}
+
 function resolveEmailRole(email: string | null | undefined): "owner" | "admin" | null {
   const normalizedEmail = email?.trim().toLowerCase() || "";
   if (!normalizedEmail) return null;
@@ -139,6 +193,15 @@ export const authOptions: NextAuthOptions = {
       },
       authorize: authorizePasskey,
     }),
+    CredentialsProvider({
+      id: "totp",
+      name: "Two-factor code",
+      credentials: {
+        challenge: { label: "Challenge", type: "text" },
+        code: { label: "Code", type: "text" },
+      },
+      authorize: authorizeTotp,
+    }),
     ...(process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET
       ? [
           DiscordProvider({
@@ -170,6 +233,7 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     async signIn({ user, account, profile }) {
       const providerId = account?.providerAccountId;
+      let twoFactorRedirect: string | null = null;
       if (providerId && account?.provider && AUTH_PROVIDERS.has(account.provider)) {
         try {
           const profileData = profile as any;
@@ -240,10 +304,32 @@ export const authOptions: NextAuthOptions = {
               },
             });
           }
+
+          // TOTP is a second factor for OAuth logins only. Redirect to the
+          // code page before NextAuth issues a session; the passkey flow is
+          // separate (credentials provider) and never hits this branch.
+          const totp = await prisma.totpCredential.findUnique({
+            where: { userId: user.id },
+            select: { enabled: true },
+          });
+          if (totp?.enabled) {
+            prisma.twoFactorChallenge
+              .deleteMany({ where: { expires: { lt: new Date() } } })
+              .catch(() => undefined);
+            const challenge = await prisma.twoFactorChallenge.create({
+              data: {
+                userId: user.id,
+                expires: new Date(Date.now() + TWO_FACTOR_TTL_MS),
+              },
+              select: { id: true },
+            });
+            twoFactorRedirect = `/auth/2fa?challenge=${challenge.id}`;
+          }
         } catch (err) {
           console.error("Failed to save user to DB:", err);
         }
       }
+      if (twoFactorRedirect) return twoFactorRedirect;
       return true;
     },
 
