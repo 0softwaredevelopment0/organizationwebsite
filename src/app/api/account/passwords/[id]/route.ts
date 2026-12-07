@@ -2,18 +2,25 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireStepUp } from "@/lib/stepup";
 
 export const dynamic = "force-dynamic";
 
-/** Remove one of the signed-in user's sign-in passwords. */
+/**
+ * Remove one of the signed-in user's sign-in passwords. Requires a step-up
+ * proof — typically the password itself entered in the confirmation dialog.
+ */
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const stepUpError = requireStepUp(request, session.user.id);
+  if (stepUpError) return stepUpError;
 
   const { id } = await params;
   const result = await prisma.signInPassword.deleteMany({

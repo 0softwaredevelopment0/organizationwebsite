@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { startRegistration } from "@simplewebauthn/browser";
+import StepUpDialog, { type SensitiveResult } from "./StepUpDialog";
 
 type SerializedPasskey = {
   id: string;
@@ -30,6 +31,14 @@ type AccountUser = {
   image: string | null;
   role: string;
   createdAt: string;
+};
+
+type DialogConfig = {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  danger?: boolean;
+  onRun: () => Promise<SensitiveResult>;
 };
 
 function formatDate(value: string | null) {
@@ -62,10 +71,9 @@ export default function AccountClient({
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<DialogConfig | null>(null);
 
   const [totpEnabled, setTotpEnabled] = useState(totp.enabled);
   const [totpEnabledAt, setTotpEnabledAt] = useState(totp.enabledAt);
@@ -75,168 +83,158 @@ export default function AccountClient({
     qrDataUrl: string;
   } | null>(null);
   const [totpCode, setTotpCode] = useState("");
-  const [totpBusy, setTotpBusy] = useState<"start" | "confirm" | "disable" | null>(null);
   const [totpError, setTotpError] = useState<string | null>(null);
   const [totpNotice, setTotpNotice] = useState<string | null>(null);
 
   const [pwdLabel, setPwdLabel] = useState("");
   const [pwdValue, setPwdValue] = useState("");
-  const [pwdBusy, setPwdBusy] = useState<"add" | string | null>(null);
   const [pwdError, setPwdError] = useState<string | null>(null);
   const [pwdNotice, setPwdNotice] = useState<string | null>(null);
 
-  const handleAddPasskey = async () => {
-    setBusy(true);
-    setError(null);
-    setNotice(null);
+  /** Parse a route response into a dialog-friendly result. */
+  async function jsonResult(response: Response): Promise<SensitiveResult & { data: any }> {
+    const data = await response.json().catch(() => ({}));
+    if (response.ok) return { error: null, data };
+    return {
+      error:
+        typeof data?.error === "string" ? data.error : "Something went wrong. Please try again.",
+      stepUpRequired: response.status === 403 && data?.code === "step_up_required",
+      data,
+    };
+  }
+
+  /** Sensitive actions. The dialog elevates the caller before these run. */
+  const runAddPasskey = async (): Promise<SensitiveResult> => {
+    if (typeof window === "undefined" || !window.PublicKeyCredential) {
+      return { error: "This browser or device does not support passkeys." };
+    }
     try {
-      if (typeof window === "undefined" || !window.PublicKeyCredential) {
-        setError("This browser or device does not support passkeys.");
-        return;
-      }
-
       const optionsResponse = await fetch("/api/passkey/register/options", { method: "POST" });
-      if (!optionsResponse.ok) {
-        setError("Could not start passkey registration. Please try again.");
-        return;
-      }
-      const options = await optionsResponse.json();
-      const attestation = await startRegistration({ optionsJSON: options });
+      const options = await jsonResult(optionsResponse);
+      if (options.error) return options;
 
+      const attestation = await startRegistration({ optionsJSON: options.data });
       const verifyResponse = await fetch("/api/passkey/register/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ response: attestation, name: name.trim() || null }),
       });
-      const data = await verifyResponse.json().catch(() => ({}));
-      if (!verifyResponse.ok) {
-        setError(data?.error || "Could not register the passkey.");
-        return;
-      }
+      const verified = await jsonResult(verifyResponse);
+      if (verified.error) return verified;
 
       setName("");
       setNotice("Passkey added. You can now sign in with it.");
       router.refresh();
+      return { error: null };
     } catch (err) {
       const errorName = err instanceof Error ? err.name : "";
-      setError(
-        errorName === "NotAllowedError" || errorName === "AbortError"
-          ? "Passkey creation was cancelled."
-          : "Passkey registration failed. Please try again.",
-      );
-    } finally {
-      setBusy(false);
+      return {
+        error:
+          errorName === "NotAllowedError" || errorName === "AbortError"
+            ? "Passkey creation was cancelled."
+            : "Passkey registration failed. Please try again.",
+      };
     }
   };
 
-  const handleRemove = async (passkey: SerializedPasskey) => {
-    const label = passkeyLabel(passkey);
-    if (!window.confirm(`Remove "${label}"? You will no longer be able to sign in with it.`)) {
-      return;
-    }
-    setRemoving(passkey.id);
+  const runRemovePasskey = async (passkey: SerializedPasskey): Promise<SensitiveResult> => {
+    const response = await fetch(`/api/passkey/${passkey.id}`, { method: "DELETE" });
+    const result = await jsonResult(response);
+    if (result.error) return result;
+    setNotice(`"${passkeyLabel(passkey)}" removed.`);
+    router.refresh();
+    return { error: null };
+  };
+
+  const runAddPassword = async (): Promise<SensitiveResult> => {
+    const response = await fetch("/api/account/passwords", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label: pwdLabel.trim() || null, password: pwdValue }),
+    });
+    const result = await jsonResult(response);
+    if (result.error) return result;
+    setPwdValue("");
+    setPwdLabel("");
+    setPwdNotice("Sign-in password added. OAuth sign-ins will ask for it from now on.");
+    router.refresh();
+    return { error: null };
+  };
+
+  const runRemovePassword = async (item: SerializedPassword): Promise<SensitiveResult> => {
+    const response = await fetch(`/api/account/passwords/${item.id}`, { method: "DELETE" });
+    const result = await jsonResult(response);
+    if (result.error) return result;
+    setPwdNotice("Sign-in password removed.");
+    router.refresh();
+    return { error: null };
+  };
+
+  const runEnableTotp = async (): Promise<SensitiveResult> => {
+    const response = await fetch("/api/totp/setup/start", { method: "POST" });
+    const result = await jsonResult(response);
+    if (result.error) return result;
+    setTotpSetup(result.data);
+    setTotpCode("");
+    setTotpError(null);
+    return { error: null };
+  };
+
+  const runConfirmTotp = async (code: string): Promise<SensitiveResult> => {
+    const response = await fetch("/api/totp/setup/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    const result = await jsonResult(response);
+    if (result.error) return result;
+    setTotpEnabled(true);
+    setTotpEnabledAt(result.data?.enabledAt || new Date().toISOString());
+    setTotpSetup(null);
+    setTotpCode("");
+    setTotpNotice("Two-factor authentication enabled. OAuth sign-ins now ask for a code.");
+    router.refresh();
+    return { error: null };
+  };
+
+  const runDisableTotp = async (): Promise<SensitiveResult> => {
+    const response = await fetch("/api/totp/disable", { method: "POST" });
+    const result = await jsonResult(response);
+    if (result.error) return result;
+    setTotpEnabled(false);
+    setTotpEnabledAt(null);
+    setTotpCode("");
+    setTotpNotice("Two-factor authentication disabled.");
+    router.refresh();
+    return { error: null };
+  };
+
+  const openDialog = (config: DialogConfig) => setDialog(config);
+
+  const requestRemovePasskey = (passkey: SerializedPasskey) => {
     setError(null);
     setNotice(null);
-    try {
-      const response = await fetch(`/api/passkey/${passkey.id}`, { method: "DELETE" });
-      if (!response.ok) {
-        setError("Could not remove the passkey. Please try again.");
-        return;
-      }
-      setNotice(`"${label}" removed.`);
-      router.refresh();
-    } catch {
-      setError("Could not remove the passkey. Please try again.");
-    } finally {
-      setRemoving(null);
-    }
+    openDialog({
+      title: "Remove passkey",
+      message: `Remove "${passkeyLabel(passkey)}"? You will no longer be able to sign in with it.`,
+      confirmLabel: "Remove passkey",
+      danger: true,
+      onRun: () => runRemovePasskey(passkey),
+    });
   };
 
-  const startTotpSetup = async () => {
-    setTotpBusy("start");
-    setTotpError(null);
-    setTotpNotice(null);
-    try {
-      const response = await fetch("/api/totp/setup/start", { method: "POST" });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setTotpError(data?.error || "Could not start two-factor setup.");
-        return;
-      }
-      setTotpSetup(data);
-      setTotpCode("");
-    } catch {
-      setTotpError("Could not start two-factor setup. Please try again.");
-    } finally {
-      setTotpBusy(null);
-    }
+  const requestAddPasskey = () => {
+    setError(null);
+    setNotice(null);
+    openDialog({
+      title: "Add a passkey",
+      message: "For your security, verify it's you before registering a new passkey.",
+      confirmLabel: "Add passkey",
+      onRun: runAddPasskey,
+    });
   };
 
-  const confirmTotp = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setTotpBusy("confirm");
-    setTotpError(null);
-    setTotpNotice(null);
-    try {
-      const response = await fetch("/api/totp/setup/confirm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: totpCode }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setTotpError(data?.error || "That code is not valid. Please try again.");
-        return;
-      }
-      setTotpEnabled(true);
-      setTotpEnabledAt(data?.enabledAt || new Date().toISOString());
-      setTotpSetup(null);
-      setTotpCode("");
-      setTotpNotice("Two-factor authentication enabled. OAuth sign-ins now ask for a code.");
-      router.refresh();
-    } catch {
-      setTotpError("Could not enable two-factor authentication. Please try again.");
-    } finally {
-      setTotpBusy(null);
-    }
-  };
-
-  const disableTotp = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (
-      !window.confirm(
-        "Turn off two-factor authentication? OAuth sign-ins will no longer ask for a code.",
-      )
-    ) {
-      return;
-    }
-    setTotpBusy("disable");
-    setTotpError(null);
-    setTotpNotice(null);
-    try {
-      const response = await fetch("/api/totp/disable", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: totpCode }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setTotpError(data?.error || "That code is not valid. Please try again.");
-        return;
-      }
-      setTotpEnabled(false);
-      setTotpEnabledAt(null);
-      setTotpCode("");
-      setTotpNotice("Two-factor authentication disabled.");
-      router.refresh();
-    } catch {
-      setTotpError("Could not disable two-factor authentication. Please try again.");
-    } finally {
-      setTotpBusy(null);
-    }
-  };
-
-  const addPassword = async (event: React.FormEvent) => {
+  const submitAddPassword = (event: React.FormEvent) => {
     event.preventDefault();
     setPwdError(null);
     setPwdNotice(null);
@@ -244,50 +242,66 @@ export default function AccountClient({
       setPwdError("Enter a password.");
       return;
     }
-    setPwdBusy("add");
-    try {
-      const response = await fetch("/api/account/passwords", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label: pwdLabel.trim() || null, password: pwdValue }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setPwdError(data?.error || "Could not add the password.");
-        return;
-      }
-      setPwdValue("");
-      setPwdLabel("");
-      setPwdNotice("Sign-in password added. OAuth sign-ins will ask for it from now on.");
-      router.refresh();
-    } catch {
-      setPwdError("Could not add the password. Please try again.");
-    } finally {
-      setPwdBusy(null);
-    }
+    openDialog({
+      title: "Add sign-in password",
+      message: "Verify it's you before the password step is enabled at sign-in.",
+      confirmLabel: "Add password",
+      onRun: runAddPassword,
+    });
   };
 
-  const removePassword = async (item: SerializedPassword) => {
-    const label = item.label || "this sign-in password";
-    if (!window.confirm(`Remove ${label}? You will no longer be able to use it at sign-in.`)) {
-      return;
-    }
-    setPwdBusy(item.id);
+  const requestRemovePassword = (item: SerializedPassword) => {
     setPwdError(null);
     setPwdNotice(null);
-    try {
-      const response = await fetch(`/api/account/passwords/${item.id}`, { method: "DELETE" });
-      if (!response.ok) {
-        setPwdError("Could not remove the password. Please try again.");
-        return;
-      }
-      setPwdNotice("Sign-in password removed.");
-      router.refresh();
-    } catch {
-      setPwdError("Could not remove the password. Please try again.");
-    } finally {
-      setPwdBusy(null);
+    openDialog({
+      title: "Remove sign-in password",
+      message: `Remove ${item.label || "this sign-in password"}? You will no longer be able to use it at sign-in.`,
+      confirmLabel: "Remove password",
+      danger: true,
+      onRun: () => runRemovePassword(item),
+    });
+  };
+
+  const requestTotpSetup = () => {
+    setTotpError(null);
+    setTotpNotice(null);
+    openDialog({
+      title: "Set up two-factor authentication",
+      message:
+        "Verify it's you before an authenticator app is linked. Enabling the code then requires a code from the app.",
+      confirmLabel: "Start setup",
+      onRun: runEnableTotp,
+    });
+  };
+
+  const submitConfirmTotp = (event: React.FormEvent) => {
+    event.preventDefault();
+    setTotpError(null);
+    setTotpNotice(null);
+    const normalized = totpCode.trim();
+    if (!normalized) {
+      setTotpError("Enter the code from your authenticator app.");
+      return;
     }
+    openDialog({
+      title: "Enable two-factor authentication",
+      message: "Verify it's you to finish enabling the authenticator code.",
+      confirmLabel: "Enable 2FA",
+      onRun: () => runConfirmTotp(normalized),
+    });
+  };
+
+  const requestDisableTotp = () => {
+    setTotpError(null);
+    setTotpNotice(null);
+    openDialog({
+      title: "Disable two-factor authentication",
+      message:
+        "OAuth sign-ins will no longer ask for a code. Verify it's you with an authenticator code, a passkey, your sign-in password, or a fresh sign-in.",
+      confirmLabel: "Disable 2FA",
+      danger: true,
+      onRun: runDisableTotp,
+    });
   };
 
   const message = (kind: "error" | "notice", text: string) => (
@@ -306,6 +320,12 @@ export default function AccountClient({
       {text}
     </div>
   );
+
+  const methods = {
+    passkey: passkeys.length > 0,
+    password: passwords.length > 0,
+    totp: totpEnabled,
+  };
 
   return (
     <div className="min-h-screen px-6 py-16" style={{ background: "var(--bg-primary)" }}>
@@ -349,6 +369,11 @@ export default function AccountClient({
               {user.role}
             </span>
           </div>
+          <p className="text-xs mt-4" style={{ color: "var(--text-muted)" }}>
+            <i className="fa-solid fa-shield-halved mr-2" style={{ color: "var(--accent-green)" }}></i>
+            Adding or removing a passkey, password or authenticator asks you to verify it&apos;s you.
+            A successful verification lasts 15 minutes and stops if the account or network changes.
+          </p>
         </div>
 
         <div
@@ -436,19 +461,14 @@ export default function AccountClient({
                     </p>
                   </div>
                   <button
-                    onClick={() => handleRemove(passkey)}
-                    disabled={removing !== null}
-                    className="text-xs font-semibold px-3 py-2 rounded-full transition-colors disabled:opacity-60"
+                    onClick={() => requestRemovePasskey(passkey)}
+                    className="text-xs font-semibold px-3 py-2 rounded-full transition-colors"
                     style={{
                       color: "var(--accent-pink)",
                       border: "1px solid rgba(236,72,153,0.3)",
                     }}
                   >
-                    {removing === passkey.id ? (
-                      <i className="fa-solid fa-spinner fa-spin"></i>
-                    ) : (
-                      "Remove"
-                    )}
+                    Remove
                   </button>
                 </li>
               ))}
@@ -473,25 +493,15 @@ export default function AccountClient({
               }}
             />
             <button
-              onClick={handleAddPasskey}
-              disabled={busy}
-              className="px-6 py-3 rounded-2xl font-semibold text-sm transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-60 disabled:cursor-wait"
+              onClick={requestAddPasskey}
+              className="px-6 py-3 rounded-2xl font-semibold text-sm transition-all hover:scale-[1.02] active:scale-95"
               style={{
                 background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
                 color: "#fff",
               }}
             >
-              {busy ? (
-                <>
-                  <i className="fa-solid fa-spinner fa-spin mr-2"></i>
-                  Waiting for your device...
-                </>
-              ) : (
-                <>
-                  <i className="fa-solid fa-plus mr-2"></i>
-                  Add passkey
-                </>
-              )}
+              <i className="fa-solid fa-plus mr-2"></i>
+              Add passkey
             </button>
           </div>
 
@@ -588,19 +598,14 @@ export default function AccountClient({
                     </p>
                   </div>
                   <button
-                    onClick={() => removePassword(item)}
-                    disabled={pwdBusy !== null}
-                    className="text-xs font-semibold px-3 py-2 rounded-full transition-colors disabled:opacity-60"
+                    onClick={() => requestRemovePassword(item)}
+                    className="text-xs font-semibold px-3 py-2 rounded-full transition-colors"
                     style={{
                       color: "var(--accent-pink)",
                       border: "1px solid rgba(236,72,153,0.3)",
                     }}
                   >
-                    {pwdBusy === item.id ? (
-                      <i className="fa-solid fa-spinner fa-spin"></i>
-                    ) : (
-                      "Remove"
-                    )}
+                    Remove
                   </button>
                 </li>
               ))}
@@ -608,7 +613,7 @@ export default function AccountClient({
           )}
 
           {passwords.length < 1 && (
-            <form onSubmit={addPassword} className="flex flex-col sm:flex-row gap-3">
+            <form onSubmit={submitAddPassword} className="flex flex-col sm:flex-row gap-3">
               <input
                 type="text"
                 value={pwdLabel}
@@ -638,21 +643,14 @@ export default function AccountClient({
               />
               <button
                 type="submit"
-                disabled={pwdBusy !== null}
-                className="px-6 py-3 rounded-2xl font-semibold text-sm transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-60 disabled:cursor-wait"
+                className="px-6 py-3 rounded-2xl font-semibold text-sm transition-all hover:scale-[1.02] active:scale-95"
                 style={{
                   background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
                   color: "#fff",
                 }}
               >
-                {pwdBusy === "add" ? (
-                  <i className="fa-solid fa-spinner fa-spin"></i>
-                ) : (
-                  <>
-                    <i className="fa-solid fa-plus mr-2"></i>
-                    Add
-                  </>
-                )}
+                <i className="fa-solid fa-plus mr-2"></i>
+                Add
               </button>
             </form>
           )}
@@ -697,41 +695,23 @@ export default function AccountClient({
           {totpNotice && message("notice", totpNotice)}
 
           {totpEnabled ? (
-            <form onSubmit={disableTotp} className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3">
               <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Enabled{totpEnabledAt ? ` ${formatDate(totpEnabledAt)}` : ""}. Enter a current code to
-                turn it off. If you lose the authenticator, sign in with a passkey instead.
+                Enabled{totpEnabledAt ? ` ${formatDate(totpEnabledAt)}` : ""}. Turning it off asks you
+                to verify it&apos;s you with an authenticator code, a passkey, your sign-in password
+                or a fresh sign-in. If you lose the authenticator, sign in with a passkey instead.
               </p>
-              <div className="flex flex-col sm:flex-row gap-3">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={7}
-                  value={totpCode}
-                  onChange={(event) => setTotpCode(event.target.value)}
-                  placeholder="Current 6-digit code"
-                  className="flex-1 px-4 py-3 rounded-2xl border text-sm outline-none"
-                  style={{
-                    background: "var(--code-bg)",
-                    borderColor: "var(--border-color)",
-                    color: "var(--text-primary)",
-                  }}
-                />
+              <div>
                 <button
-                  type="submit"
-                  disabled={totpBusy !== null}
-                  className="px-6 py-3 rounded-2xl font-semibold text-sm disabled:opacity-60 disabled:cursor-wait"
+                  type="button"
+                  onClick={requestDisableTotp}
+                  className="px-6 py-3 rounded-2xl font-semibold text-sm"
                   style={{ color: "var(--accent-pink)", border: "1px solid rgba(236,72,153,0.3)" }}
                 >
-                  {totpBusy === "disable" ? (
-                    <i className="fa-solid fa-spinner fa-spin"></i>
-                  ) : (
-                    "Disable 2FA"
-                  )}
+                  Disable 2FA
                 </button>
               </div>
-            </form>
+            </div>
           ) : totpSetup ? (
             <div className="flex flex-col gap-4">
               <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
@@ -756,7 +736,7 @@ export default function AccountClient({
                   >
                     {totpSetup.secret}
                   </code>
-                  <form onSubmit={confirmTotp} className="flex flex-col gap-3">
+                  <form onSubmit={submitConfirmTotp} className="flex flex-col gap-3">
                     <input
                       type="text"
                       inputMode="numeric"
@@ -775,23 +755,17 @@ export default function AccountClient({
                     <div className="flex gap-3">
                       <button
                         type="submit"
-                        disabled={totpBusy !== null}
-                        className="px-6 py-3 rounded-2xl font-semibold text-sm disabled:opacity-60 disabled:cursor-wait"
+                        className="px-6 py-3 rounded-2xl font-semibold text-sm"
                         style={{
                           background:
                             "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
                           color: "#fff",
                         }}
                       >
-                        {totpBusy === "confirm" ? (
-                          <i className="fa-solid fa-spinner fa-spin"></i>
-                        ) : (
-                          "Confirm and enable"
-                        )}
+                        Confirm and enable
                       </button>
                       <button
                         type="button"
-                        disabled={totpBusy !== null}
                         onClick={() => {
                           setTotpSetup(null);
                           setTotpCode("");
@@ -808,29 +782,31 @@ export default function AccountClient({
             </div>
           ) : (
             <button
-              onClick={startTotpSetup}
-              disabled={totpBusy !== null}
-              className="px-6 py-3 rounded-2xl font-semibold text-sm transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-60 disabled:cursor-wait"
+              onClick={requestTotpSetup}
+              className="px-6 py-3 rounded-2xl font-semibold text-sm transition-all hover:scale-[1.02] active:scale-95"
               style={{
                 background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
                 color: "#fff",
               }}
             >
-              {totpBusy === "start" ? (
-                <>
-                  <i className="fa-solid fa-spinner fa-spin mr-2"></i>
-                  Preparing...
-                </>
-              ) : (
-                <>
-                  <i className="fa-solid fa-mobile-screen mr-2"></i>
-                  Set up 2FA
-                </>
-              )}
+              <i className="fa-solid fa-mobile-screen mr-2"></i>
+              Set up 2FA
             </button>
           )}
         </div>
       </div>
+
+      {dialog && (
+        <StepUpDialog
+          title={dialog.title}
+          message={dialog.message}
+          confirmLabel={dialog.confirmLabel}
+          danger={dialog.danger}
+          methods={methods}
+          onRun={dialog.onRun}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }
