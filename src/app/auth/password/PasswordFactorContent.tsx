@@ -92,8 +92,7 @@ export default function PasswordFactorContent() {
           </div>
           <h1 className="text-2xl font-extrabold mb-2 gradient-text">Enter your sign-in password</h1>
           <p className="text-sm mb-8" style={{ color: "var(--text-muted)" }}>
-            Your account requires an extra password after OAuth sign-in. Any of your saved sign-in
-            passwords works.
+            Your account requires an extra password after OAuth sign-in.
           </p>
         </div>
 

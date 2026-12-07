@@ -510,11 +510,11 @@ export default function AccountClient({
             <div>
               <h2 className="text-lg font-bold flex items-center gap-2">
                 <i className="fa-solid fa-key" style={{ color: "var(--accent-cyan)" }}></i>
-                Sign-in passwords
+                Sign-in password
               </h2>
               <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
-                Extra passwords asked after GitHub, Discord or Google sign-in. Keep up to 5 and use
-                any one of them — the password step comes before the authenticator code.
+                One extra password asked after GitHub, Discord or Google sign-in — it comes before
+                the authenticator code. Passkey sign-ins skip it.
               </p>
             </div>
             <span
@@ -525,7 +525,7 @@ export default function AccountClient({
                 border: "1px solid var(--border-color)",
               }}
             >
-              {passwords.length} of 5
+              {passwords.length === 0 ? "Not set" : "Set"}
             </span>
           </div>
 
@@ -538,11 +538,11 @@ export default function AccountClient({
               style={{ background: "var(--code-bg)", color: "var(--text-secondary)" }}
             >
               <i className="fa-solid fa-lock mr-2" style={{ color: "var(--text-muted)" }}></i>
-              No sign-in passwords yet. Add one below to require it after OAuth sign-in.
+              No sign-in password yet. Add one below to require it after OAuth sign-in.
             </div>
           ) : (
             <ul className="flex flex-col gap-3 mb-5">
-              {passwords.map((item, index) => (
+              {passwords.map((item) => (
                 <li
                   key={item.id}
                   className="flex items-center gap-4 p-4 rounded-2xl border"
@@ -556,7 +556,7 @@ export default function AccountClient({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-sm truncate">
-                      {item.label || `Sign-in password ${index + 1}`}
+                      {item.label || "Sign-in password"}
                     </p>
                     <p className="text-xs" style={{ color: "var(--text-muted)" }}>
                       Used {item.useCount} {item.useCount === 1 ? "time" : "times"} · Last used{" "}
@@ -584,14 +584,14 @@ export default function AccountClient({
             </ul>
           )}
 
-          {passwords.length < 5 && (
+          {passwords.length < 1 && (
             <form onSubmit={addPassword} className="flex flex-col sm:flex-row gap-3">
               <input
                 type="text"
                 value={pwdLabel}
                 onChange={(event) => setPwdLabel(event.target.value)}
                 maxLength={60}
-                placeholder="Label (optional), e.g. Backup"
+                placeholder="Label (optional), e.g. Personal"
                 className="sm:w-48 px-4 py-3 rounded-2xl border text-sm outline-none"
                 style={{
                   background: "var(--code-bg)",
@@ -635,8 +635,8 @@ export default function AccountClient({
           )}
 
           <p className="mt-4 text-xs" style={{ color: "var(--text-muted)" }}>
-            Passwords are stored only as Argon2id hashes. Removing all of them turns the password
-            step off; passkey sign-ins never ask for them.
+            The password is stored only as an Argon2id hash. Remove it to turn the password step
+            off; passkey sign-ins never ask for it.
           </p>
         </div>
 

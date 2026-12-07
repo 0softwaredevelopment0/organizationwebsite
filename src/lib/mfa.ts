@@ -3,11 +3,11 @@ import { argon2Verify, argon2id } from "hash-wasm";
 
 /**
  * Sign-in passwords are an extra MFA factor for OAuth logins (never a primary
- * credential). Hashes are Argon2id PHC strings; the raw password is never
- * stored or logged.
+ * credential). Only one is allowed: several valid secrets would widen the
+ * attack surface for no real benefit. Hashes are Argon2id PHC strings; the raw
+ * password is never stored or logged.
  */
-export const MAX_SIGN_IN_PASSWORDS = 5;
-export const MAX_MFA_ATTEMPTS = 5;
+export const MAX_SIGN_IN_PASSWORDS = 1;export const MAX_MFA_ATTEMPTS = 5;
 export const SIGN_IN_PASSWORD_MIN_LENGTH = 8;
 export const SIGN_IN_PASSWORD_MAX_LENGTH = 200;
 

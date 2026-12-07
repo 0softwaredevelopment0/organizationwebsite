@@ -122,10 +122,10 @@ model TwoFactorChallenge {
   @@index([expires])
 }
 
-// ===== SIGN-IN PASSWORDS (extra MFA factor) =====
-// Up to 5 per account, only used after an OAuth login (passkey sign-ins skip
-// them). Argon2id hashes in PHC string format; `useCount`/`lastUsedAt` feed
-// the account settings list.
+// ===== SIGN-IN PASSWORD (extra MFA factor) =====
+// One per account, only used after an OAuth login (passkey sign-ins skip it).
+// Argon2id hash in PHC string format; `useCount`/`lastUsedAt` feed the account
+// settings card.
 model SignInPassword {
   id           String    @id @default(cuid())
   userId       String

@@ -10,7 +10,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/** Add a sign-in password (up to 5 per account). */
+/** Add the sign-in password (one per account). */
 export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     const count = await prisma.signInPassword.count({ where: { userId: session.user.id } });
     if (count >= MAX_SIGN_IN_PASSWORDS) {
       return NextResponse.json(
-        { error: `You can keep at most ${MAX_SIGN_IN_PASSWORDS} sign-in passwords. Remove one first.` },
+        { error: "Only one sign-in password is allowed. Remove the existing one first." },
         { status: 409 },
       );
     }
