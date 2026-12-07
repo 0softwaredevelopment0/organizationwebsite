@@ -363,9 +363,19 @@ export default function AccountClient({
               </h2>
               <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
                 Sign in with your fingerprint, face, screen lock or a security key — no password and
-                no OAuth round-trip.
+                no OAuth round-trip. You can keep up to 10.
               </p>
             </div>
+            <span
+              className="text-xs font-semibold px-3 py-1 rounded-full"
+              style={{
+                background: "var(--code-bg)",
+                color: "var(--text-muted)",
+                border: "1px solid var(--border-color)",
+              }}
+            >
+              {passkeys.length} of 10 used
+            </span>
           </div>
 
           {error && (
@@ -445,7 +455,10 @@ export default function AccountClient({
             </ul>
           )}
 
-          <div className="flex flex-col sm:flex-row gap-3">
+          <div
+            className="flex flex-col sm:flex-row gap-3"
+            style={{ display: passkeys.length >= 10 ? "none" : undefined }}
+          >
             <input
               type="text"
               value={name}
@@ -481,6 +494,16 @@ export default function AccountClient({
               )}
             </button>
           </div>
+
+          {passkeys.length >= 10 && (
+            <div
+              className="text-sm p-4 rounded-xl mb-4"
+              style={{ background: "var(--code-bg)", color: "var(--text-secondary)" }}
+            >
+              <i className="fa-solid fa-circle-info mr-2" style={{ color: "var(--accent-cyan)" }}></i>
+              You have reached the limit of 10 passkeys. Remove one to add another.
+            </div>
+          )}
 
           <p className="mt-4 text-xs" style={{ color: "var(--text-muted)" }}>
             The private key never leaves your device or password manager. This site stores only the

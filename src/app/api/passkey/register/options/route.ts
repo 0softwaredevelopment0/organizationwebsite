@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   CHALLENGE_COOKIE,
+  MAX_PASSKEYS,
   challengeCookieOptions,
   createChallenge,
   getWebAuthnConfig,
@@ -33,6 +34,12 @@ export async function POST() {
     });
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (user.passkeys.length >= MAX_PASSKEYS) {
+      return NextResponse.json(
+        { error: `You can register at most ${MAX_PASSKEYS} passkeys. Remove one first.` },
+        { status: 409 },
+      );
     }
 
     const { rpID, rpName } = getWebAuthnConfig();
