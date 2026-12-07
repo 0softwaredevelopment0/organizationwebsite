@@ -14,6 +14,14 @@ type SerializedPasskey = {
   lastUsedAt: string | null;
 };
 
+type SerializedPassword = {
+  id: string;
+  label: string | null;
+  useCount: number;
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+
 type AccountUser = {
   id: string;
   name: string | null;
@@ -45,10 +53,12 @@ export default function AccountClient({
   user,
   passkeys,
   totp,
+  passwords,
 }: {
   user: AccountUser;
   passkeys: SerializedPasskey[];
   totp: { enabled: boolean; enabledAt: string | null };
+  passwords: SerializedPassword[];
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -68,6 +78,12 @@ export default function AccountClient({
   const [totpBusy, setTotpBusy] = useState<"start" | "confirm" | "disable" | null>(null);
   const [totpError, setTotpError] = useState<string | null>(null);
   const [totpNotice, setTotpNotice] = useState<string | null>(null);
+
+  const [pwdLabel, setPwdLabel] = useState("");
+  const [pwdValue, setPwdValue] = useState("");
+  const [pwdBusy, setPwdBusy] = useState<"add" | string | null>(null);
+  const [pwdError, setPwdError] = useState<string | null>(null);
+  const [pwdNotice, setPwdNotice] = useState<string | null>(null);
 
   const handleAddPasskey = async () => {
     setBusy(true);
@@ -217,6 +233,60 @@ export default function AccountClient({
       setTotpError("Could not disable two-factor authentication. Please try again.");
     } finally {
       setTotpBusy(null);
+    }
+  };
+
+  const addPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setPwdError(null);
+    setPwdNotice(null);
+    if (!pwdValue) {
+      setPwdError("Enter a password.");
+      return;
+    }
+    setPwdBusy("add");
+    try {
+      const response = await fetch("/api/account/passwords", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ label: pwdLabel.trim() || null, password: pwdValue }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setPwdError(data?.error || "Could not add the password.");
+        return;
+      }
+      setPwdValue("");
+      setPwdLabel("");
+      setPwdNotice("Sign-in password added. OAuth sign-ins will ask for it from now on.");
+      router.refresh();
+    } catch {
+      setPwdError("Could not add the password. Please try again.");
+    } finally {
+      setPwdBusy(null);
+    }
+  };
+
+  const removePassword = async (item: SerializedPassword) => {
+    const label = item.label || "this sign-in password";
+    if (!window.confirm(`Remove ${label}? You will no longer be able to use it at sign-in.`)) {
+      return;
+    }
+    setPwdBusy(item.id);
+    setPwdError(null);
+    setPwdNotice(null);
+    try {
+      const response = await fetch(`/api/account/passwords/${item.id}`, { method: "DELETE" });
+      if (!response.ok) {
+        setPwdError("Could not remove the password. Please try again.");
+        return;
+      }
+      setPwdNotice("Sign-in password removed.");
+      router.refresh();
+    } catch {
+      setPwdError("Could not remove the password. Please try again.");
+    } finally {
+      setPwdBusy(null);
     }
   };
 
@@ -439,12 +509,151 @@ export default function AccountClient({
           <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
             <div>
               <h2 className="text-lg font-bold flex items-center gap-2">
+                <i className="fa-solid fa-key" style={{ color: "var(--accent-cyan)" }}></i>
+                Sign-in passwords
+              </h2>
+              <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
+                Extra passwords asked after GitHub, Discord or Google sign-in. Keep up to 5 and use
+                any one of them — the password step comes before the authenticator code.
+              </p>
+            </div>
+            <span
+              className="text-xs font-semibold px-3 py-1 rounded-full"
+              style={{
+                background: "var(--code-bg)",
+                color: "var(--text-muted)",
+                border: "1px solid var(--border-color)",
+              }}
+            >
+              {passwords.length} of 5
+            </span>
+          </div>
+
+          {pwdError && message("error", pwdError)}
+          {pwdNotice && message("notice", pwdNotice)}
+
+          {passwords.length === 0 ? (
+            <div
+              className="text-sm p-4 rounded-xl mb-5"
+              style={{ background: "var(--code-bg)", color: "var(--text-secondary)" }}
+            >
+              <i className="fa-solid fa-lock mr-2" style={{ color: "var(--text-muted)" }}></i>
+              No sign-in passwords yet. Add one below to require it after OAuth sign-in.
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-3 mb-5">
+              {passwords.map((item, index) => (
+                <li
+                  key={item.id}
+                  className="flex items-center gap-4 p-4 rounded-2xl border"
+                  style={{ borderColor: "var(--border-color)", background: "var(--code-bg)" }}
+                >
+                  <div
+                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                    style={{ background: "rgba(0,212,255,0.1)", color: "var(--accent-cyan)" }}
+                  >
+                    <i className="fa-solid fa-key"></i>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-sm truncate">
+                      {item.label || `Sign-in password ${index + 1}`}
+                    </p>
+                    <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                      Used {item.useCount} {item.useCount === 1 ? "time" : "times"} · Last used{" "}
+                      {item.lastUsedAt ? formatDate(item.lastUsedAt) : "never"} · Added{" "}
+                      {formatDate(item.createdAt)}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => removePassword(item)}
+                    disabled={pwdBusy !== null}
+                    className="text-xs font-semibold px-3 py-2 rounded-full transition-colors disabled:opacity-60"
+                    style={{
+                      color: "var(--accent-pink)",
+                      border: "1px solid rgba(236,72,153,0.3)",
+                    }}
+                  >
+                    {pwdBusy === item.id ? (
+                      <i className="fa-solid fa-spinner fa-spin"></i>
+                    ) : (
+                      "Remove"
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {passwords.length < 5 && (
+            <form onSubmit={addPassword} className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                value={pwdLabel}
+                onChange={(event) => setPwdLabel(event.target.value)}
+                maxLength={60}
+                placeholder="Label (optional), e.g. Backup"
+                className="sm:w-48 px-4 py-3 rounded-2xl border text-sm outline-none"
+                style={{
+                  background: "var(--code-bg)",
+                  borderColor: "var(--border-color)",
+                  color: "var(--text-primary)",
+                }}
+              />
+              <input
+                type="password"
+                value={pwdValue}
+                onChange={(event) => setPwdValue(event.target.value)}
+                autoComplete="new-password"
+                maxLength={200}
+                placeholder="New sign-in password (8+ characters)"
+                className="flex-1 px-4 py-3 rounded-2xl border text-sm outline-none"
+                style={{
+                  background: "var(--code-bg)",
+                  borderColor: "var(--border-color)",
+                  color: "var(--text-primary)",
+                }}
+              />
+              <button
+                type="submit"
+                disabled={pwdBusy !== null}
+                className="px-6 py-3 rounded-2xl font-semibold text-sm transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-60 disabled:cursor-wait"
+                style={{
+                  background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
+                  color: "#fff",
+                }}
+              >
+                {pwdBusy === "add" ? (
+                  <i className="fa-solid fa-spinner fa-spin"></i>
+                ) : (
+                  <>
+                    <i className="fa-solid fa-plus mr-2"></i>
+                    Add
+                  </>
+                )}
+              </button>
+            </form>
+          )}
+
+          <p className="mt-4 text-xs" style={{ color: "var(--text-muted)" }}>
+            Passwords are stored only as Argon2id hashes. Removing all of them turns the password
+            step off; passkey sign-ins never ask for them.
+          </p>
+        </div>
+
+        <div
+          className="p-8 sm:p-10 rounded-3xl border mt-6"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
+        >
+          <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
+            <div>
+              <h2 className="text-lg font-bold flex items-center gap-2">
                 <i className="fa-solid fa-shield-halved" style={{ color: "var(--accent-cyan)" }}></i>
                 Two-factor authentication
               </h2>
               <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
                 A 6-digit code from an authenticator app is required after GitHub, Discord or Google
-                sign-in. Passkey sign-ins skip it — they are already strong enough.
+                sign-in. If sign-in passwords are set, they are asked first. Passkey sign-ins skip
+                both — they are already strong enough.
               </p>
             </div>
             <span
