@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { getFreshLoginExpiry, setStepUpCookie } from "@/lib/stepup";
+import { getFreshLoginExpiry, getStepUpExpiry, setStepUpCookie } from "@/lib/stepup";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +15,16 @@ export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // An elevation from a previous proof is still good: do not ask again inside
+  // the 15-minute window.
+  const existing = getStepUpExpiry(request, session.user.id);
+  if (existing) {
+    return NextResponse.json({
+      elevated: true,
+      expiresAt: new Date(existing).toISOString(),
+    });
   }
 
   const expiresAt = getFreshLoginExpiry(session);
