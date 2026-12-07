@@ -7,6 +7,7 @@ import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import { prisma } from "@/lib/prisma";
 import { consumeChallenge, getWebAuthnConfig, parseTransports } from "@/lib/webauthn";
 import { MAX_TWO_FACTOR_ATTEMPTS, TWO_FACTOR_TTL_MS, verifyTotp } from "@/lib/totp";
+import { MAX_MFA_ATTEMPTS, MFA_PROOF_COOKIE, readCookie, verifyMfaProof } from "@/lib/mfa";
 
 /**
  * Site user id derived from the OAuth account.
@@ -125,6 +126,14 @@ async function authorizeTotp(credentials: Record<string, string> | undefined) {
       data: { attempts: { increment: 1 } },
     });
 
+    // When the account has sign-in passwords, the password stage must be done
+    // first. This is enforced here as well as in the redirect to prevent a
+    // direct call to the TOTP provider from skipping it.
+    const passwordCount = await prisma.signInPassword.count({
+      where: { userId: challenge.userId },
+    });
+    if (passwordCount > 0 && !challenge.passwordVerified) return null;
+
     const credential = await prisma.totpCredential.findUnique({
       where: { userId: challenge.userId },
       include: { user: true },
@@ -147,6 +156,60 @@ async function authorizeTotp(credentials: Record<string, string> | undefined) {
     };
   } catch (error) {
     console.error("TOTP sign-in failed:", error);
+    return null;
+  }
+}
+
+/**
+ * Final step for accounts protected by sign-in passwords when TOTP is not
+ * enabled. The password itself was verified by /api/mfa/password, which set an
+ * HttpOnly proof cookie; this provider only turns that proof into a session.
+ */
+async function authorizeMfa(
+  credentials: Record<string, string> | undefined,
+  req: { headers?: Record<string, string | string[] | undefined> },
+) {
+  try {
+    const challengeId = credentials?.challenge;
+    if (!challengeId) return null;
+
+    const challenge = await prisma.twoFactorChallenge.findUnique({
+      where: { id: challengeId },
+    });
+    if (!challenge) return null;
+    if (challenge.expires.getTime() < Date.now() || challenge.attempts >= MAX_MFA_ATTEMPTS) {
+      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+      return null;
+    }
+    if (!challenge.passwordVerified) return null;
+
+    const cookieHeader = req.headers?.cookie;
+    const proof = readCookie(
+      Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader ?? null,
+      MFA_PROOF_COOKIE,
+    );
+    if (!verifyMfaProof(challenge.id, proof)) return null;
+
+    const [user, totp] = await Promise.all([
+      prisma.user.findUnique({ where: { id: challenge.userId } }),
+      prisma.totpCredential.findUnique({
+        where: { userId: challenge.userId },
+        select: { enabled: true },
+      }),
+    ]);
+    // With TOTP enabled the session may only come from the TOTP provider.
+    if (!user || totp?.enabled) return null;
+
+    await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      image: user.image,
+      role: user.role,
+    };
+  } catch (error) {
+    console.error("Password MFA sign-in failed:", error);
     return null;
   }
 }
@@ -201,6 +264,14 @@ export const authOptions: NextAuthOptions = {
         code: { label: "Code", type: "text" },
       },
       authorize: authorizeTotp,
+    }),
+    CredentialsProvider({
+      id: "mfa",
+      name: "Sign-in password",
+      credentials: {
+        challenge: { label: "Challenge", type: "text" },
+      },
+      authorize: authorizeMfa,
     }),
     ...(process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET
       ? [
@@ -305,14 +376,17 @@ export const authOptions: NextAuthOptions = {
             });
           }
 
-          // TOTP is a second factor for OAuth logins only. Redirect to the
-          // code page before NextAuth issues a session; the passkey flow is
-          // separate (credentials provider) and never hits this branch.
-          const totp = await prisma.totpCredential.findUnique({
-            where: { userId: user.id },
-            select: { enabled: true },
-          });
-          if (totp?.enabled) {
+          // Extra factors apply to OAuth logins only. Password (if any) comes
+          // first, then TOTP. Passkey sign-ins use a separate provider and
+          // never hit this branch.
+          const [totp, passwordCount] = await Promise.all([
+            prisma.totpCredential.findUnique({
+              where: { userId: user.id },
+              select: { enabled: true },
+            }),
+            prisma.signInPassword.count({ where: { userId: user.id } }),
+          ]);
+          if (passwordCount > 0 || totp?.enabled) {
             prisma.twoFactorChallenge
               .deleteMany({ where: { expires: { lt: new Date() } } })
               .catch(() => undefined);
@@ -323,7 +397,10 @@ export const authOptions: NextAuthOptions = {
               },
               select: { id: true },
             });
-            twoFactorRedirect = `/auth/2fa?challenge=${challenge.id}`;
+            twoFactorRedirect =
+              passwordCount > 0
+                ? `/auth/password?challenge=${challenge.id}`
+                : `/auth/2fa?challenge=${challenge.id}`;
           }
         } catch (err) {
           console.error("Failed to save user to DB:", err);

@@ -46,11 +46,12 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  accounts Account[]
-  sessions Session[]
-  news     News[]
-  passkeys Passkey[]
-  totp     TotpCredential?
+  accounts         Account[]
+  sessions         Session[]
+  news             News[]
+  passkeys         Passkey[]
+  totp             TotpCredential?
+  signInPasswords  SignInPassword[]
 }
 
 model VerificationToken {
@@ -106,16 +107,37 @@ model TotpCredential {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-// A pending 2FA step between the OAuth callback and the TOTP code entry page.
-// Short lived, single use, with a small attempt budget.
+// A pending multi-factor step between the OAuth callback and the code entry
+// pages. Short lived, single use, with a small attempt budget. When the user
+// has sign-in passwords, `passwordVerified` must be true before TOTP (or the
+// final session step) is allowed.
 model TwoFactorChallenge {
-  id        String   @id @default(cuid())
-  userId    String
-  attempts  Int      @default(0)
-  expires   DateTime
-  createdAt DateTime @default(now())
+  id               String   @id @default(cuid())
+  userId           String
+  attempts         Int      @default(0)
+  passwordVerified Boolean  @default(false)
+  expires          DateTime
+  createdAt        DateTime @default(now())
 
   @@index([expires])
+}
+
+// ===== SIGN-IN PASSWORDS (extra MFA factor) =====
+// Up to 5 per account, only used after an OAuth login (passkey sign-ins skip
+// them). Argon2id hashes in PHC string format; `useCount`/`lastUsedAt` feed
+// the account settings list.
+model SignInPassword {
+  id           String    @id @default(cuid())
+  userId       String
+  label        String?
+  passwordHash String
+  useCount     Int       @default(0)
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // ===== NEWS / BLOG =====

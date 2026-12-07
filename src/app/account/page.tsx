@@ -23,6 +23,16 @@ export default async function AccountPage() {
       role: true,
       createdAt: true,
       totp: { select: { enabled: true, enabledAt: true } },
+      signInPasswords: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          label: true,
+          useCount: true,
+          createdAt: true,
+          lastUsedAt: true,
+        },
+      },
       passkeys: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -56,6 +66,13 @@ export default async function AccountPage() {
         enabled: user.totp?.enabled ?? false,
         enabledAt: user.totp?.enabledAt ? user.totp.enabledAt.toISOString() : null,
       }}
+      passwords={user.signInPasswords.map((password) => ({
+        id: password.id,
+        label: password.label,
+        useCount: password.useCount,
+        createdAt: password.createdAt.toISOString(),
+        lastUsedAt: password.lastUsedAt ? password.lastUsedAt.toISOString() : null,
+      }))}
       passkeys={user.passkeys.map((passkey) => ({
         id: passkey.id,
         name: passkey.name,

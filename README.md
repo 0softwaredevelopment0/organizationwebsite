@@ -39,6 +39,7 @@ The organization website — a public face for the **[Software Development](http
 - **Authentication** — sign in with GitHub, Discord or Google OAuth, or with a passkey
 - **Passkeys** — add WebAuthn passkeys to an existing account and sign in with fingerprint, face, screen lock or a security key
 - **Two-factor authentication** — optional TOTP codes for OAuth sign-ins (passkey sign-ins skip 2FA)
+- **Sign-in passwords** — up to 5 extra passwords (Argon2id-hashed) required after OAuth sign-in, before any TOTP code
 
 ## 🚀 Tech Stack
 
@@ -123,6 +124,20 @@ skip it, because a passkey is already a strong, phishing-resistant factor.
 The TOTP secret is stored in the `TotpCredential` row; pending login steps live in
 `TwoFactorChallenge` (single-use, 5-minute TTL, 5 attempts). If the authenticator is lost, sign in
 with a passkey (or ask an admin to clear the `TotpCredential` row).
+
+## 🔑 Sign-in passwords (extra MFA factor)
+
+Another optional factor for **OAuth sign-ins only** — passkey sign-ins skip it. It is not a login
+credential: the OAuth provider still proves who you are, then this password proves it again.
+
+- Manage up to **5** passwords under `/account` → Sign-in passwords. Any one of them works at sign-in.
+- Stored only as **Argon2id** hashes (PHC string, 64 MiB / 3 passes). Each row tracks `useCount` and
+  `lastUsedAt`, shown in the account page.
+- Ordering: OAuth callback → `/auth/password` → (if TOTP is enabled) `/auth/2fa` → session. The
+  password step is enforced server-side before the TOTP step and before the final session step.
+- The password stage issues a short-lived HttpOnly proof cookie; the session-issuing credentials
+  provider refuses to run without a verified challenge and that proof.
+- `SignInPassword` stores the hashes; the shared `TwoFactorChallenge` gains `passwordVerified`.
 
 ## 🐳 Docker
 
