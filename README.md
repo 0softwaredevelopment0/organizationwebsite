@@ -38,6 +38,7 @@ The organization website — a public face for the **[Software Development](http
 - **Admin Panel** — user management, roles (Owner/Admin), news, Discord webhook config
 - **Authentication** — sign in with GitHub, Discord or Google OAuth, or with a passkey
 - **Passkeys** — add WebAuthn passkeys to an existing account and sign in with fingerprint, face, screen lock or a security key
+- **Two-factor authentication** — optional TOTP codes for OAuth sign-ins (passkey sign-ins skip 2FA)
 
 ## 🚀 Tech Stack
 
@@ -83,6 +84,7 @@ Environment variables (`.env`):
 | `PASSKEY_ORIGIN` | Optional. Browser-facing origin for passkeys; defaults to `NEXTAUTH_URL` |
 | `PASSKEY_RP_ID` | Optional. WebAuthn Relying Party ID (main domain); defaults to the hostname of `PASSKEY_ORIGIN` |
 | `PASSKEY_RP_NAME` | Optional. Name shown by the browser during passkey prompts; defaults to `Software Development` |
+| `TOTP_ISSUER` | Optional. Issuer shown in authenticator apps for 2FA; defaults to `Software Development` |
 
 OAuth redirect (callback) URLs to register for each provider:
 
@@ -106,6 +108,21 @@ The browser binds a passkey to the public origin, so `NEXTAUTH_URL` (or `PASSKEY
 real HTTPS URL in production. The server stores only the public key, the signature counter and a
 label; the private key stays on the device. Challenges are single-use and expire after 5 minutes.
 `prisma db push` creates the `Passkey` and `WebAuthnChallenge` tables.
+
+## 🔐 Two-factor authentication (TOTP)
+
+Optional second factor for **OAuth sign-ins only** — GitHub, Discord and Google. Passkey sign-ins
+skip it, because a passkey is already a strong, phishing-resistant factor.
+
+1. Sign in, open `/account`, and click **Set up 2FA** under Two-factor authentication.
+2. Scan the QR code (or enter the secret) in any authenticator app, then confirm a 6-digit code.
+3. Next OAuth sign-in redirects to `/auth/2fa` and asks for the current code before a session is
+   issued. Codes are validated server-side (RFC 6238, SHA-1, 6 digits, 30 s, ±1 step drift).
+4. Turn 2FA off from the same page by entering a current code.
+
+The TOTP secret is stored in the `TotpCredential` row; pending login steps live in
+`TwoFactorChallenge` (single-use, 5-minute TTL, 5 attempts). If the authenticator is lost, sign in
+with a passkey (or ask an admin to clear the `TotpCredential` row).
 
 ## 🐳 Docker
 

@@ -22,6 +22,7 @@ export default async function AccountPage() {
       image: true,
       role: true,
       createdAt: true,
+      totp: { select: { enabled: true, enabledAt: true } },
       passkeys: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -50,6 +51,10 @@ export default async function AccountPage() {
         image: user.image,
         role: user.role,
         createdAt: user.createdAt.toISOString(),
+      }}
+      totp={{
+        enabled: user.totp?.enabled ?? false,
+        enabledAt: user.totp?.enabledAt ? user.totp.enabledAt.toISOString() : null,
       }}
       passkeys={user.passkeys.map((passkey) => ({
         id: passkey.id,
