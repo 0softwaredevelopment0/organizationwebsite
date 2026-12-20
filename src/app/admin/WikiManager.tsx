@@ -1,14 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import WikiBlocks from "@/components/WikiBlocks";
+import WikiMarkdown from "@/components/WikiMarkdown";
 import {
-  WIKI_BLOCK_TYPES,
+  MAX_CONTENT_LENGTH,
   slugify,
   todayIso,
   type WikiArticle,
-  type WikiBlock,
-  type WikiBlockType,
   type WikiSection,
 } from "@/lib/wiki-types";
 
@@ -16,6 +14,7 @@ interface AdminArticle extends WikiArticle {
   id: string;
   published: boolean;
   order: number;
+  content: string;
 }
 
 interface AdminSection extends WikiSection {
@@ -33,7 +32,7 @@ interface ArticleDraft {
   updated: string;
   published: boolean;
   order: number;
-  blocks: WikiBlock[];
+  content: string;
 }
 
 interface SectionDraft {
@@ -56,35 +55,6 @@ const iconButtonStyle: React.CSSProperties = {
   background: "var(--bg-card)",
 };
 
-const blockMeta = Object.fromEntries(
-  WIKI_BLOCK_TYPES.map((t) => [t.type, t])
-) as Record<WikiBlockType, (typeof WIKI_BLOCK_TYPES)[number]>;
-
-function newBlock(type: WikiBlockType): WikiBlock {
-  if (type === "list") return { type: "list", items: [""] };
-  return { type, text: "" };
-}
-
-function cloneBlocks(blocks: WikiBlock[]): WikiBlock[] {
-  return blocks.map((b) => (b.type === "list" ? { type: "list", items: [...b.items] } : { ...b }));
-}
-
-/** Drop empty blocks/items for preview and saving (keeps code formatting intact). */
-function cleanBlocks(blocks: WikiBlock[]): WikiBlock[] {
-  const result: WikiBlock[] = [];
-  for (const block of blocks) {
-    if (block.type === "list") {
-      const items = block.items.filter((item) => item.trim().length > 0);
-      if (items.length > 0) result.push({ type: "list", items });
-    } else if (block.text.trim().length > 0) {
-      result.push(
-        block.type === "code" ? { type: "code", text: block.text } : { ...block, text: block.text }
-      );
-    }
-  }
-  return result;
-}
-
 function emptyDraft(section: string): ArticleDraft {
   return {
     id: null,
@@ -96,7 +66,7 @@ function emptyDraft(section: string): ArticleDraft {
     updated: todayIso(),
     published: true,
     order: 0,
-    blocks: [newBlock("p")],
+    content: "",
   };
 }
 
@@ -111,7 +81,7 @@ function draftFromArticle(article: AdminArticle): ArticleDraft {
     updated: article.updated,
     published: article.published,
     order: article.order,
-    blocks: article.blocks.length > 0 ? cloneBlocks(article.blocks) : [newBlock("p")],
+    content: article.content || "",
   };
 }
 
@@ -193,72 +163,6 @@ export default function WikiManager() {
     setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
   };
 
-  const updateBlock = (index: number, block: WikiBlock) => {
-    setDraft((prev) => {
-      if (!prev) return prev;
-      const blocks = [...prev.blocks];
-      blocks[index] = block;
-      return { ...prev, blocks };
-    });
-  };
-
-  const moveBlock = (index: number, direction: -1 | 1) => {
-    setDraft((prev) => {
-      if (!prev) return prev;
-      const target = index + direction;
-      if (target < 0 || target >= prev.blocks.length) return prev;
-      const blocks = [...prev.blocks];
-      [blocks[index], blocks[target]] = [blocks[target], blocks[index]];
-      return { ...prev, blocks };
-    });
-  };
-
-  const duplicateBlock = (index: number) => {
-    setDraft((prev) => {
-      if (!prev) return prev;
-      const blocks = [...prev.blocks];
-      blocks.splice(index + 1, 0, cloneBlocks([blocks[index]])[0]);
-      return { ...prev, blocks };
-    });
-  };
-
-  const removeBlock = (index: number) => {
-    setDraft((prev) => {
-      if (!prev) return prev;
-      const blocks = prev.blocks.filter((_, i) => i !== index);
-      return { ...prev, blocks };
-    });
-  };
-
-  const addBlock = (type: WikiBlockType) => {
-    setDraft((prev) => {
-      if (!prev) return prev;
-      return { ...prev, blocks: [...prev.blocks, newBlock(type)] };
-    });
-  };
-
-  const changeBlockType = (index: number, type: WikiBlockType) => {
-    setDraft((prev) => {
-      if (!prev) return prev;
-      const current = prev.blocks[index];
-      let next: WikiBlock;
-      if (type === "list") {
-        const items =
-          current.type === "list"
-            ? [...current.items]
-            : current.text.split("\n").map((line) => line.trim()).filter(Boolean);
-        next = { type: "list", items: items.length > 0 ? items : [""] };
-      } else if (current.type === "list") {
-        next = { type, text: current.items.join("\n") };
-      } else {
-        next = { type, text: current.text };
-      }
-      const blocks = [...prev.blocks];
-      blocks[index] = next;
-      return { ...prev, blocks };
-    });
-  };
-
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft || saving) return;
@@ -273,7 +177,7 @@ export default function WikiManager() {
         updated: draft.updated || todayIso(),
         published: draft.published,
         order: Number.isFinite(Number(draft.order)) ? Math.trunc(Number(draft.order)) : 0,
-        blocks: cleanBlocks(draft.blocks),
+        content: draft.content,
       };
       const res = await fetch(draft.id ? `/api/admin/wiki/${draft.id}` : "/api/admin/wiki", {
         method: draft.id ? "PUT" : "POST",
@@ -373,6 +277,7 @@ export default function WikiManager() {
         setSections((prev) =>
           [...prev, saved].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
         );
+        setDraft((prev) => (prev && !prev.section ? { ...prev, section: saved.name } : prev));
         flashNotice("Section created");
       }
       resetSectionDraft();
@@ -384,23 +289,32 @@ export default function WikiManager() {
   };
 
   const handleDeleteSection = async (section: AdminSection) => {
-    if (!confirm(`Delete section "${section.name}"?`)) return;
+    const count = articles.filter((a) => a.section === section.name).length;
+    const message =
+      count > 0
+        ? `Delete section "${section.name}" and its ${count} article${count === 1 ? "" : "s"}? This cannot be undone.`
+        : `Delete section "${section.name}"?`;
+    if (!confirm(message)) return;
     setSectionError("");
     try {
-      const res = await fetch(`/api/admin/wiki/sections/${section.id}`, { method: "DELETE" });
+      const res = await fetch(
+        `/api/admin/wiki/sections/${section.id}${count > 0 ? "?cascade=1" : ""}`,
+        { method: "DELETE" }
+      );
       await readJson(res);
       setSections((prev) => prev.filter((s) => s.id !== section.id));
+      if (count > 0) {
+        setArticles((prev) => prev.filter((a) => a.section !== section.name));
+      }
+      if (draft && draft.section === section.name) {
+        setDraft(null);
+      }
       if (sectionDraft.id === section.id) resetSectionDraft();
-      flashNotice("Section deleted");
+      flashNotice(count > 0 ? `Section deleted with ${count} article${count === 1 ? "" : "s"}` : "Section deleted");
     } catch (err) {
       setSectionError((err as Error).message || "Failed to delete section");
     }
   };
-
-  const previewBlocks = useMemo(
-    () => (draft ? cleanBlocks(draft.blocks) : []),
-    [draft]
-  );
 
   const grouped = useMemo(() => {
     const known = new Set(sections.map((s) => s.name));
@@ -624,163 +538,35 @@ export default function WikiManager() {
             </div>
           </div>
 
-          {/* Blocks editor + live preview */}
+          {/* Markdown editor + live preview */}
           <div className="grid gap-6 lg:grid-cols-2 items-start">
             <div>
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
                 <h3 className="font-semibold text-sm uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
-                  Content Blocks ({draft.blocks.length})
+                  Content (Markdown)
                 </h3>
+                <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  {draft.content.length} / {MAX_CONTENT_LENGTH} chars
+                </span>
               </div>
-
-              <div className="space-y-3">
-                {draft.blocks.map((block, index) => {
-                  const meta = blockMeta[block.type];
-                  return (
-                    <div
-                      key={index}
-                      className="p-4 rounded-xl border"
-                      style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="text-xs px-2 py-1 rounded-lg"
-                            style={{ background: "var(--bg-primary)", color: "var(--accent-cyan)" }}
-                          >
-                            #{index + 1}
-                          </span>
-                          <select
-                            value={block.type}
-                            onChange={(e) => changeBlockType(index, e.target.value as WikiBlockType)}
-                            className="px-2.5 py-1 rounded-lg border text-xs font-semibold"
-                            style={inputStyle}
-                            aria-label="Block type"
-                          >
-                            {WIKI_BLOCK_TYPES.map((t) => (
-                              <option key={t.type} value={t.type}>
-                                {t.label}
-                              </option>
-                            ))}
-                          </select>
-                          <i className={meta?.icon} style={{ color: "var(--text-muted)" }}></i>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => moveBlock(index, -1)}
-                            disabled={index === 0}
-                            title="Move up"
-                            className="w-8 h-8 rounded-lg border text-xs transition-all hover:scale-105 disabled:opacity-30"
-                            style={iconButtonStyle}
-                          >
-                            <i className="fa-solid fa-arrow-up"></i>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => moveBlock(index, 1)}
-                            disabled={index === draft.blocks.length - 1}
-                            title="Move down"
-                            className="w-8 h-8 rounded-lg border text-xs transition-all hover:scale-105 disabled:opacity-30"
-                            style={iconButtonStyle}
-                          >
-                            <i className="fa-solid fa-arrow-down"></i>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => duplicateBlock(index)}
-                            title="Duplicate block"
-                            className="w-8 h-8 rounded-lg border text-xs transition-all hover:scale-105"
-                            style={iconButtonStyle}
-                          >
-                            <i className="fa-solid fa-copy"></i>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeBlock(index)}
-                            title="Delete block"
-                            className="w-8 h-8 rounded-lg border text-xs transition-all hover:scale-105"
-                            style={{ ...iconButtonStyle, color: "var(--accent-pink)", borderColor: "rgba(236,72,153,0.3)" }}
-                          >
-                            <i className="fa-solid fa-trash"></i>
-                          </button>
-                        </div>
-                      </div>
-
-                      {block.type === "list" ? (
-                        <div>
-                          <textarea
-                            value={block.items.join("\n")}
-                            onChange={(e) => updateBlock(index, { type: "list", items: e.target.value.split("\n") })}
-                            className="w-full px-3 py-2.5 rounded-xl border text-sm min-h-[110px]"
-                            style={inputStyle}
-                            placeholder={"First item\nSecond item"}
-                          />
-                          <p className="text-[11px] mt-1.5" style={{ color: "var(--text-muted)" }}>
-                            One list item per line
-                          </p>
-                        </div>
-                      ) : block.type === "code" ? (
-                        <textarea
-                          value={block.text}
-                          onChange={(e) => updateBlock(index, { type: "code", text: e.target.value })}
-                          className="w-full px-3 py-2.5 rounded-xl border text-sm font-mono min-h-[110px]"
-                          style={inputStyle}
-                          placeholder="Code or command..."
-                        />
-                      ) : block.type === "p" || block.type === "note" ? (
-                        <textarea
-                          value={block.text}
-                          onChange={(e) => updateBlock(index, { type: block.type, text: e.target.value } as WikiBlock)}
-                          className="w-full px-3 py-2.5 rounded-xl border text-sm min-h-[90px]"
-                          style={inputStyle}
-                          placeholder={block.type === "note" ? "Note text..." : "Paragraph text..."}
-                        />
-                      ) : (
-                        <input
-                          value={block.text}
-                          onChange={(e) => updateBlock(index, { type: block.type, text: e.target.value } as WikiBlock)}
-                          className="w-full px-3 py-2.5 rounded-xl border text-sm font-semibold"
-                          style={inputStyle}
-                          placeholder={block.type === "h2" ? "Heading 2" : "Heading 3"}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-
-                {draft.blocks.length === 0 && (
-                  <div
-                    className="p-6 rounded-xl border text-center text-sm"
-                    style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}
-                  >
-                    No blocks yet — add one below.
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-4">
-                <p className="text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: "var(--text-muted)" }}>
-                  Add block
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {WIKI_BLOCK_TYPES.map((t) => (
-                    <button
-                      key={t.type}
-                      type="button"
-                      onClick={() => addBlock(t.type)}
-                      className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-all hover:scale-105"
-                      style={{
-                        background: "var(--bg-card)",
-                        borderColor: "var(--border-color)",
-                        color: "var(--text-secondary)",
-                      }}
-                    >
-                      <i className={t.icon} style={{ color: "var(--accent-cyan)" }}></i>
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
+              <textarea
+                value={draft.content}
+                onChange={(e) => updateDraft({ content: e.target.value })}
+                className="w-full px-4 py-3 rounded-2xl border text-sm font-mono min-h-[520px] leading-relaxed"
+                style={inputStyle}
+                placeholder={"Write the article in Markdown...\n\n## Heading\n\nParagraph with **bold**, *italic* and `code`.\n\n- List item\n- Another item\n\n> Note or callout\n\n```\ncode block\n```"}
+                spellCheck={false}
+                maxLength={MAX_CONTENT_LENGTH}
+              />
+              <div
+                className="mt-3 p-4 rounded-xl border text-xs space-y-1.5"
+                style={{ background: "var(--bg-card)", borderColor: "var(--border-color)", color: "var(--text-muted)" }}
+              >
+                <p className="font-semibold mb-1" style={{ color: "var(--text-secondary)" }}>Markdown quick reference</p>
+                <p><code># Heading</code>, <code>## Heading</code>, <code>### Heading</code> — section headings</p>
+                <p><code>**bold**</code>, <code>*italic*</code>, <code>`inline code`</code>, <code>[link](https://...)</code></p>
+                <p><code>- item</code> or <code>1. item</code> — lists · <code>&gt; text</code> — note / callout</p>
+                <p><code>```</code> on its own lines — code block · <code>---</code> — divider · <code>![alt](url)</code> — image</p>
               </div>
             </div>
 
@@ -813,7 +599,7 @@ export default function WikiManager() {
                 <div className="text-xs mb-6" style={{ color: "var(--text-muted)" }}>
                   Updated {draft.updated || todayIso()}
                 </div>
-                <WikiBlocks blocks={previewBlocks} />
+                <WikiMarkdown content={draft.content} />
               </div>
             </div>
           </div>
@@ -1031,7 +817,7 @@ export default function WikiManager() {
               </div>
               <p style={{ color: "var(--text-muted)" }}>No wiki articles yet</p>
               <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
-                Click "New Article" to create the first one
+                Click &quot;New Article&quot; to create the first one
               </p>
             </div>
           ) : (
@@ -1074,7 +860,7 @@ export default function WikiManager() {
                                 )}
                               </div>
                               <p className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
-                                /wiki/{article.slug} · Updated {article.updated || "—"} · {article.blocks.length} block{article.blocks.length === 1 ? "" : "s"} · order {article.order}
+                                /wiki/{article.slug} · Updated {article.updated || "—"} · {article.content ? `${article.content.length} chars` : "empty"} · order {article.order}
                               </p>
                             </div>
                           </div>

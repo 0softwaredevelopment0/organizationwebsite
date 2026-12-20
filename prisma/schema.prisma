@@ -159,9 +159,9 @@ model News {
 }
 
 // ===== WIKI =====
-// Wiki sections and articles are managed in the admin panel. Articles are
-// stored as a JSON array of typed content blocks (rendered as React elements,
-// never raw HTML), so admin-authored content cannot inject scripts.
+// Wiki sections and articles are managed in the admin panel. Article bodies
+// are Markdown source rendered to React elements (never raw HTML), so
+// admin-authored content cannot inject scripts.
 model WikiSection {
   id          String   @id @default(cuid())
   name        String   @unique
@@ -179,7 +179,7 @@ model WikiArticle {
   title     String
   icon      String   @default("fa-solid fa-file-lines")
   updated   String   @default("")
-  blocks    String   @default("[]")
+  content   String   @default("")
   published Boolean  @default(true)
   order     Int      @default(0)
   createdAt DateTime @default(now())

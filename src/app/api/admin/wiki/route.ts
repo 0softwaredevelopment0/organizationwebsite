@@ -3,9 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminApi } from "@/lib/auth-utils";
 import { ensureWikiSeeded } from "@/lib/wiki";
 import {
+  blocksToMarkdown,
   isValidSlug,
-  parseBlocks,
-  sanitizeBlocks,
+  parseContent,
+  sanitizeContent,
   slugify,
   todayIso,
 } from "@/lib/wiki-types";
@@ -19,7 +20,7 @@ function serializeArticle(row: {
   title: string;
   icon: string;
   updated: string;
-  blocks: string;
+  content: string;
   published: boolean;
   order: number;
 }) {
@@ -30,7 +31,7 @@ function serializeArticle(row: {
     title: row.title,
     icon: row.icon,
     updated: row.updated,
-    blocks: parseBlocks(row.blocks),
+    content: parseContent(row.content),
     published: row.published,
     order: row.order,
   };
@@ -91,9 +92,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Selected section does not exist" }, { status: 400 });
     }
 
-    const blocks = sanitizeBlocks(body.blocks ?? []);
-    if (!blocks) {
-      return NextResponse.json({ error: "Invalid content blocks" }, { status: 400 });
+    const content = resolveContent(body, "");
+    if (content === null) {
+      return NextResponse.json({ error: "Invalid article content" }, { status: 400 });
     }
 
     const existing = await prisma.wikiArticle.findUnique({ where: { slug } });
@@ -119,7 +120,7 @@ export async function POST(req: NextRequest) {
         title,
         icon,
         updated,
-        blocks: JSON.stringify(blocks),
+        content,
         published,
         order,
       },
@@ -130,4 +131,15 @@ export async function POST(req: NextRequest) {
     console.error("Admin wiki create error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
+}
+
+/** Read Markdown from `content`, accepting legacy block arrays for old clients. */
+function resolveContent(body: Record<string, unknown>, fallback: string): string | null {
+  if (body.content !== undefined) {
+    return sanitizeContent(body.content);
+  }
+  if (Array.isArray(body.blocks)) {
+    return sanitizeContent(blocksToMarkdown(JSON.stringify(body.blocks)));
+  }
+  return fallback;
 }

@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { getLicenseConfig } from "@/lib/settings";
 
-export default function Footer() {
+export default async function Footer() {
+  const license = await getLicenseConfig();
   return (
     <footer
       className="border-t py-12 px-6"
@@ -67,12 +69,12 @@ export default function Footer() {
           <p>
             Software Development. Licensed under{" "}
             <a
-              href="https://github.com/0softwaredevelopment0/.github/blob/main/LICENSE"
+              href={license.url}
               target="_blank"
-              rel="noopener"
+              rel="noopener noreferrer"
               style={{ color: "var(--accent-cyan)" }}
             >
-              AGPL-3.0
+              {license.label}
             </a>
             .
           </p>
