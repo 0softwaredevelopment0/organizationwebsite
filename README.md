@@ -33,6 +33,7 @@ The organization website — a public face for the **[Software Development](http
 
 - **Landing page** — organization overview, project catalog from GitHub, community links
 - **Blog/News** — post updates with cross-posting to Discord
+- **Wiki** — DB-backed documentation articles with sections, drafts, ordering and a block-based editor (paragraphs, headings, lists, code, notes) with live preview in the admin panel
 - **Discord Chat** — send messages via webhook, message history in DB
 - **GitHub Activity** — event logs with pagination, repo tabs, commit display
 - **Admin Panel** — user management, roles (Owner/Admin), news, Discord webhook config

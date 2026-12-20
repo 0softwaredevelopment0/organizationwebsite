@@ -1,29 +1,10 @@
-// Wiki content — file-based (no DB), rendered by /src/app/wiki.
-// Sections group articles; articles are plain TSX blocks (XSS-safe by design:
-// no dangerouslySetInnerHTML anywhere).
+// Default wiki content used to seed the database on first run. After seeding,
+// articles and sections are managed from the admin panel (stored in Postgres).
+// Also used as a read-only fallback if the database is unreachable.
 
-export type WikiBlock =
-  | { type: "p"; text: string }
-  | { type: "h2"; text: string }
-  | { type: "h3"; text: string }
-  | { type: "list"; items: string[] }
-  | { type: "code"; text: string }
-  | { type: "note"; text: string };
+import type { WikiArticle, WikiSection } from "./wiki-types";
 
-export interface WikiArticle {
-  slug: string;
-  section: string;
-  title: string;
-  icon: string;
-  updated: string;
-  blocks: WikiBlock[];
-}
-
-export interface WikiSection {
-  name: string;
-  icon: string;
-  description: string;
-}
+export type { WikiArticle, WikiBlock, WikiSection } from "./wiki-types";
 
 export const WIKI_SECTIONS: WikiSection[] = [
   {

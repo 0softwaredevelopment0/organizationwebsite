@@ -1,10 +1,17 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { WIKI_ARTICLES, WIKI_SECTIONS } from "@/lib/wiki-content";
+import { getWikiArticles, getWikiSections } from "@/lib/wiki";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Wiki" };
 
-export default function WikiPage() {
+export default async function WikiPage() {
+  const [sections, articles] = await Promise.all([
+    getWikiSections(),
+    getWikiArticles(false),
+  ]);
+
   return (
     <div className="px-6 py-16">
       <div className="mx-auto" style={{ maxWidth: "1100px" }}>
@@ -25,8 +32,16 @@ export default function WikiPage() {
           Documentation for our projects — features, commands and systems
         </p>
 
-        {WIKI_SECTIONS.map((section) => {
-          const articles = WIKI_ARTICLES.filter((a) => a.section === section.name);
+        {articles.length === 0 && (
+          <div className="text-center py-20" style={{ color: "var(--text-muted)" }}>
+            <i className="fa-solid fa-book text-5xl mb-4 opacity-30"></i>
+            <p className="text-lg">No wiki articles yet</p>
+          </div>
+        )}
+
+        {sections.map((section) => {
+          const sectionArticles = articles.filter((a) => a.section === section.name);
+          if (sectionArticles.length === 0) return null;
           return (
             <section key={section.name} className="mb-12">
               <div className="flex items-center gap-3 mb-2">
@@ -38,7 +53,7 @@ export default function WikiPage() {
               </p>
 
               <div className="grid gap-4 md:grid-cols-2">
-                {articles.map((article) => (
+                {sectionArticles.map((article) => (
                   <Link
                     key={article.slug}
                     href={`/wiki/${article.slug}`}
