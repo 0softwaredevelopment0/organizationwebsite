@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import WikiManager from "./WikiManager";
 
 interface Author {
   name: string | null;
@@ -39,7 +40,7 @@ interface AdminClientProps {
 }
 
 export default function AdminClient({ adminUser, initialNews, initialDiscordMessages }: AdminClientProps) {
-  const [activeTab, setActiveTab] = useState<"news" | "discord" | "github" | "users">("news");
+  const [activeTab, setActiveTab] = useState<"news" | "wiki" | "discord" | "github" | "users">("news");
   const [news, setNews] = useState<NewsItem[]>(initialNews);
   const [editing, setEditing] = useState<NewsItem | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -107,6 +108,7 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
         <div className="flex gap-2 mb-8 border-b pb-4" style={{ borderColor: "var(--border-color)" }}>
           {[
             { key: "news" as const, label: "News", icon: "fa-newspaper" },
+            { key: "wiki" as const, label: "Wiki", icon: "fa-book" },
             { key: "discord" as const, label: "Discord", icon: "fa-discord" },
             { key: "users" as const, label: "Users", icon: "fa-users" },
             { key: "github" as const, label: "GitHub Logs", icon: "fa-code-branch" },
@@ -261,6 +263,9 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
             </div>
           </div>
         )}
+
+        {/* TAB: Wiki */}
+        {activeTab === "wiki" && <WikiManager />}
 
         {/* TAB: Discord */}
         {activeTab === "discord" && (

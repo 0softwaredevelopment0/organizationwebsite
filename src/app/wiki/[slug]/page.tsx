@@ -1,10 +1,18 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { WIKI_ARTICLES, type WikiBlock } from "@/lib/wiki-content";
+import { getWikiArticle, getWikiArticles } from "@/lib/wiki";
+import WikiBlocks from "@/components/WikiBlocks";
 
-export function generateStaticParams() {
-  return WIKI_ARTICLES.map((a) => ({ slug: a.slug }));
+export const dynamic = "force-dynamic";
+
+// Sanitize <title> text so admin-authored characters like </title><script>
+// cannot break out of the tag in the document head.
+function titleToSafeText(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 export async function generateMetadata({
@@ -13,65 +21,8 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const article = WIKI_ARTICLES.find((a) => a.slug === slug);
-  return { title: article ? article.title : "Wiki" };
-}
-
-function Block({ block }: { block: WikiBlock }) {
-  switch (block.type) {
-    case "h2":
-      return (
-        <h2 className="text-2xl font-bold mt-10 mb-4" style={{ color: "var(--text-primary)" }}>
-          {block.text}
-        </h2>
-      );
-    case "h3":
-      return (
-        <h3 className="text-xl font-semibold mt-8 mb-3" style={{ color: "var(--text-primary)" }}>
-          {block.text}
-        </h3>
-      );
-    case "list":
-      return (
-        <ul className="mb-6 space-y-2">
-          {block.items.map((item, i) => (
-            <li key={i} className="flex gap-2 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-              <span style={{ color: "var(--accent-cyan)" }}>•</span>
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-      );
-    case "code":
-      return (
-        <pre
-          className="mb-6 p-4 rounded-xl overflow-x-auto text-sm font-mono"
-          style={{ background: "var(--code-bg)", border: "1px solid var(--border-color)" }}
-        >
-          <code style={{ color: "var(--accent-cyan)" }}>{block.text}</code>
-        </pre>
-      );
-    case "note":
-      return (
-        <div
-          className="mb-6 p-4 rounded-xl text-sm flex gap-3"
-          style={{
-            background: "rgba(0, 212, 255, 0.07)",
-            border: "1px solid rgba(0, 212, 255, 0.25)",
-            color: "var(--text-secondary)",
-          }}
-        >
-          <i className="fa-solid fa-circle-info mt-0.5" style={{ color: "var(--accent-cyan)" }}></i>
-          <span>{block.text}</span>
-        </div>
-      );
-    default:
-      return (
-        <p className="mb-4 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-          {block.text}
-        </p>
-      );
-  }
+  const article = await getWikiArticle(slug);
+  return { title: article ? titleToSafeText(article.title) : "Wiki" };
 }
 
 export default async function WikiArticlePage({
@@ -80,10 +31,13 @@ export default async function WikiArticlePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const article = WIKI_ARTICLES.find((a) => a.slug === slug);
+  const [article, allArticles] = await Promise.all([
+    getWikiArticle(slug),
+    getWikiArticles(false),
+  ]);
   if (!article) notFound();
 
-  const sectionArticles = WIKI_ARTICLES.filter(
+  const sectionArticles = allArticles.filter(
     (a) => a.section === article.section && a.slug !== article.slug
   );
 
@@ -111,9 +65,7 @@ export default async function WikiArticlePage({
           </div>
 
           <div>
-            {article.blocks.map((block, i) => (
-              <Block key={i} block={block} />
-            ))}
+            <WikiBlocks blocks={article.blocks} />
           </div>
         </article>
 

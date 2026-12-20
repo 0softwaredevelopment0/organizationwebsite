@@ -1,0 +1,157 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { requireAdminApi } from "@/lib/auth-utils";
+import {
+  isValidSlug,
+  parseBlocks,
+  sanitizeBlocks,
+  slugify,
+} from "@/lib/wiki-types";
+
+export const dynamic = "force-dynamic";
+
+function serializeArticle(row: {
+  id: string;
+  slug: string;
+  section: string;
+  title: string;
+  icon: string;
+  updated: string;
+  blocks: string;
+  published: boolean;
+  order: number;
+}) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    section: row.section,
+    title: row.title,
+    icon: row.icon,
+    updated: row.updated,
+    blocks: parseBlocks(row.blocks),
+    published: row.published,
+    order: row.order,
+  };
+}
+
+// PUT /api/admin/wiki/[id] — update an article
+export async function PUT(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { error } = await requireAdminApi();
+  if (error) return error;
+
+  try {
+    const { id } = await params;
+    const existing = await prisma.wikiArticle.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: "Article not found" }, { status: 404 });
+    }
+
+    const body = await req.json();
+
+    const title =
+      typeof body.title === "string" ? body.title.trim() : existing.title;
+    if (!title) {
+      return NextResponse.json({ error: "Title is required" }, { status: 400 });
+    }
+    if (title.length > 200) {
+      return NextResponse.json({ error: "Title is too long (max 200 characters)" }, { status: 400 });
+    }
+
+    let slug = existing.slug;
+    if (body.slug !== undefined) {
+      const rawSlug = typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
+      slug = rawSlug || slugify(title);
+    }
+    if (!isValidSlug(slug)) {
+      return NextResponse.json(
+        { error: "Slug may only contain lowercase letters, numbers and single hyphens" },
+        { status: 400 }
+      );
+    }
+    if (slug !== existing.slug) {
+      const clash = await prisma.wikiArticle.findUnique({ where: { slug } });
+      if (clash) {
+        return NextResponse.json({ error: "An article with this slug already exists" }, { status: 409 });
+      }
+    }
+
+    let section = existing.section;
+    if (body.section !== undefined) {
+      section = typeof body.section === "string" ? body.section.trim() : "";
+      const sectionRow = await prisma.wikiSection.findUnique({ where: { name: section } });
+      if (!sectionRow) {
+        return NextResponse.json({ error: "Selected section does not exist" }, { status: 400 });
+      }
+    }
+
+    let blocks: ReturnType<typeof parseBlocks> | null = parseBlocks(existing.blocks);
+    if (body.blocks !== undefined) {
+      blocks = sanitizeBlocks(body.blocks);
+      if (!blocks) {
+        return NextResponse.json({ error: "Invalid content blocks" }, { status: 400 });
+      }
+    }
+
+    const icon =
+      body.icon !== undefined
+        ? typeof body.icon === "string" && body.icon.trim()
+          ? body.icon.trim().slice(0, 100)
+          : "fa-solid fa-file-lines"
+        : existing.icon;
+    const updated =
+      body.updated !== undefined
+        ? typeof body.updated === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.updated)
+          ? body.updated
+          : existing.updated
+        : existing.updated;
+    const published =
+      typeof body.published === "boolean" ? body.published : existing.published;
+    const order =
+      body.order !== undefined && Number.isFinite(Number(body.order))
+        ? Math.trunc(Number(body.order))
+        : existing.order;
+
+    const article = await prisma.wikiArticle.update({
+      where: { id },
+      data: {
+        slug,
+        section,
+        title,
+        icon,
+        updated,
+        blocks: JSON.stringify(blocks),
+        published,
+        order,
+      },
+    });
+
+    return NextResponse.json(serializeArticle(article));
+  } catch (err) {
+    console.error("Admin wiki update error:", err);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+// DELETE /api/admin/wiki/[id] — delete an article
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { error } = await requireAdminApi();
+  if (error) return error;
+
+  try {
+    const { id } = await params;
+    const result = await prisma.wikiArticle.deleteMany({ where: { id } });
+    if (result.count === 0) {
+      return NextResponse.json({ error: "Article not found" }, { status: 404 });
+    }
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    console.error("Admin wiki delete error:", err);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
