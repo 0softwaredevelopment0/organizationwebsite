@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getWikiArticle, getWikiArticles } from "@/lib/wiki";
-import WikiBlocks from "@/components/WikiBlocks";
+import WikiMarkdown from "@/components/WikiMarkdown";
 
 export const dynamic = "force-dynamic";
 
@@ -65,7 +65,7 @@ export default async function WikiArticlePage({
           </div>
 
           <div>
-            <WikiBlocks blocks={article.blocks} />
+            <WikiMarkdown content={article.content} />
           </div>
         </article>
 

@@ -71,9 +71,11 @@ export async function PUT(
   }
 }
 
-// DELETE /api/admin/wiki/sections/[id] — delete an empty section
+// DELETE /api/admin/wiki/sections/[id] — delete a section
+// Pass ?cascade=1 to also delete the articles that belong to it. Without it a
+// non-empty section is protected and returns 409.
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { error } = await requireAdminApi();
@@ -86,20 +88,30 @@ export async function DELETE(
       return NextResponse.json({ error: "Section not found" }, { status: 404 });
     }
 
+    const cascade = req.nextUrl.searchParams.get("cascade") === "1";
     const articleCount = await prisma.wikiArticle.count({
       where: { section: existing.name },
     });
-    if (articleCount > 0) {
+    if (articleCount > 0 && !cascade) {
       return NextResponse.json(
         {
-          error: `Cannot delete a section that still has ${articleCount} article(s). Move or delete them first.`,
+          error: `This section still has ${articleCount} article(s). Confirm the deletion to remove the section together with its articles.`,
+          articleCount,
         },
         { status: 409 }
       );
     }
 
-    await prisma.wikiSection.delete({ where: { id } });
-    return NextResponse.json({ success: true });
+    const deletedArticles = await prisma.$transaction(async (tx) => {
+      const removed =
+        articleCount > 0
+          ? await tx.wikiArticle.deleteMany({ where: { section: existing.name } })
+          : { count: 0 };
+      await tx.wikiSection.delete({ where: { id } });
+      return removed.count;
+    });
+
+    return NextResponse.json({ success: true, deletedArticles });
   } catch (err) {
     console.error("Admin wiki section delete error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

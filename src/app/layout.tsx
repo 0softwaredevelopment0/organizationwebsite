@@ -4,6 +4,9 @@ import SessionProvider from "@/components/SessionProvider";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 
+// The footer reads the license config from the database on every request.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Software Development — Open-Source Organization",
   description:

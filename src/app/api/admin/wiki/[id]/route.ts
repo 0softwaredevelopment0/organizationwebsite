@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdminApi } from "@/lib/auth-utils";
 import {
+  blocksToMarkdown,
   isValidSlug,
-  parseBlocks,
-  sanitizeBlocks,
+  parseContent,
+  sanitizeContent,
   slugify,
 } from "@/lib/wiki-types";
 
@@ -17,7 +18,7 @@ function serializeArticle(row: {
   title: string;
   icon: string;
   updated: string;
-  blocks: string;
+  content: string;
   published: boolean;
   order: number;
 }) {
@@ -28,10 +29,21 @@ function serializeArticle(row: {
     title: row.title,
     icon: row.icon,
     updated: row.updated,
-    blocks: parseBlocks(row.blocks),
+    content: parseContent(row.content),
     published: row.published,
     order: row.order,
   };
+}
+
+/** Read Markdown from `content`, accepting legacy block arrays for old clients. */
+function resolveContent(body: Record<string, unknown>, fallback: string): string | null {
+  if (body.content !== undefined) {
+    return sanitizeContent(body.content);
+  }
+  if (Array.isArray(body.blocks)) {
+    return sanitizeContent(blocksToMarkdown(JSON.stringify(body.blocks)));
+  }
+  return fallback;
 }
 
 // PUT /api/admin/wiki/[id] — update an article
@@ -87,12 +99,9 @@ export async function PUT(
       }
     }
 
-    let blocks: ReturnType<typeof parseBlocks> | null = parseBlocks(existing.blocks);
-    if (body.blocks !== undefined) {
-      blocks = sanitizeBlocks(body.blocks);
-      if (!blocks) {
-        return NextResponse.json({ error: "Invalid content blocks" }, { status: 400 });
-      }
+    const content = resolveContent(body, parseContent(existing.content));
+    if (content === null) {
+      return NextResponse.json({ error: "Invalid article content" }, { status: 400 });
     }
 
     const icon =
@@ -122,7 +131,7 @@ export async function PUT(
         title,
         icon,
         updated,
-        blocks: JSON.stringify(blocks),
+        content,
         published,
         order,
       },

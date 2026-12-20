@@ -7,7 +7,7 @@
   ### Website of the Software Development organization
 
   <p align="center">
-    <a href="https://github.com/0softwaredevelopment0/OrganizationWebsite/blob/main/LICENSE">
+    <a href="https://github.com/0softwaredevelopment0/OrganizationWebsite/blob/main/LICENSE.md">
       <img src="https://img.shields.io/badge/license-AGPLv3-blue.svg" alt="License: AGPL v3" />
     </a>
     <a href="https://nextjs.org/">
@@ -33,10 +33,10 @@ The organization website — a public face for the **[Software Development](http
 
 - **Landing page** — organization overview, project catalog from GitHub, community links
 - **Blog/News** — post updates with cross-posting to Discord
-- **Wiki** — DB-backed documentation articles with sections, drafts, ordering and a block-based editor (paragraphs, headings, lists, code, notes) with live preview in the admin panel
+- **Wiki** — DB-backed documentation articles with sections, drafts, ordering and a Markdown editor with live preview in the admin panel
 - **Discord Chat** — send messages via webhook, message history in DB
 - **GitHub Activity** — event logs with pagination, repo tabs, commit display
-- **Admin Panel** — user management, roles (Owner/Admin), news, Discord webhook config
+- **Admin Panel** — user management, roles (Owner/Admin), news, Discord webhook config, site license link config
 - **Authentication** — sign in with GitHub, Discord or Google OAuth, or with a passkey
 - **Passkeys** — add WebAuthn passkeys to an existing account and sign in with fingerprint, face, screen lock or a security key
 - **Two-factor authentication** — optional TOTP codes for OAuth sign-ins (passkey sign-ins skip 2FA)

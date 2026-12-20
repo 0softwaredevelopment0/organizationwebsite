@@ -1,6 +1,6 @@
 import { prisma } from "./prisma";
 import { WIKI_ARTICLES, WIKI_SECTIONS } from "./wiki-content";
-import { parseBlocks, type WikiArticle, type WikiSection } from "./wiki-types";
+import { parseContent, type WikiArticle, type WikiSection } from "./wiki-types";
 
 const SEED_KEY = "WIKI_SEEDED";
 
@@ -11,7 +11,7 @@ type WikiArticleRow = {
   title: string;
   icon: string;
   updated: string;
-  blocks: string;
+  content: string;
   published: boolean;
   order: number;
 };
@@ -24,7 +24,7 @@ function mapArticle(row: WikiArticleRow): WikiArticle {
     title: row.title,
     icon: row.icon,
     updated: row.updated,
-    blocks: parseBlocks(row.blocks),
+    content: parseContent(row.content),
     published: row.published,
     order: row.order,
   };
@@ -63,7 +63,7 @@ export async function ensureWikiSeeded(): Promise<void> {
         title: a.title,
         icon: a.icon,
         updated: a.updated,
-        blocks: JSON.stringify(a.blocks),
+        content: a.content,
         published: true,
         order: i,
       },

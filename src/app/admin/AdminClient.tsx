@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import WikiManager from "./WikiManager";
+import { DEFAULT_LICENSE_LABEL, DEFAULT_LICENSE_URL } from "@/lib/license";
 
 interface Author {
   name: string | null;
@@ -40,7 +41,7 @@ interface AdminClientProps {
 }
 
 export default function AdminClient({ adminUser, initialNews, initialDiscordMessages }: AdminClientProps) {
-  const [activeTab, setActiveTab] = useState<"news" | "wiki" | "discord" | "github" | "users">("news");
+  const [activeTab, setActiveTab] = useState<"news" | "wiki" | "discord" | "users" | "github" | "site">("news");
   const [news, setNews] = useState<NewsItem[]>(initialNews);
   const [editing, setEditing] = useState<NewsItem | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -112,6 +113,7 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
             { key: "discord" as const, label: "Discord", icon: "fa-discord" },
             { key: "users" as const, label: "Users", icon: "fa-users" },
             { key: "github" as const, label: "GitHub Logs", icon: "fa-code-branch" },
+            { key: "site" as const, label: "Site", icon: "fa-globe" },
           ].map((tab) => (
             <button
               key={tab.key}
@@ -330,6 +332,131 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
             <GitHubLogs />
           </div>
         )}
+
+        {/* TAB: Site */}
+        {activeTab === "site" && (
+          <div>
+            <h2 className="text-xl font-bold mb-6">Site Settings</h2>
+            <LicenseConfig />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LicenseConfig() {
+  const [label, setLabel] = useState(DEFAULT_LICENSE_LABEL);
+  const [url, setUrl] = useState(DEFAULT_LICENSE_URL);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<"idle" | "saved" | "error">("idle");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetch("/api/admin/settings")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.LICENSE_LABEL) setLabel(data.LICENSE_LABEL);
+        if (data?.LICENSE_URL) setUrl(data.LICENSE_URL);
+      })
+      .catch(() => setError("Failed to load license settings"))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    setStatus("idle");
+    setError("");
+    try {
+      const trimmedLabel = label.trim();
+      const trimmedUrl = url.trim();
+      if (trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)) {
+        throw new Error("License URL must start with http:// or https://");
+      }
+      for (const [key, value] of [
+        ["LICENSE_LABEL", trimmedLabel],
+        ["LICENSE_URL", trimmedUrl],
+      ] as const) {
+        const res = await fetch("/api/admin/settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key, value }),
+        });
+        if (!res.ok) throw new Error("Failed to save");
+      }
+      setStatus("saved");
+      setTimeout(() => setStatus("idle"), 3000);
+    } catch (err) {
+      setError((err as Error).message || "Failed to save");
+      setStatus("error");
+      setTimeout(() => setStatus("idle"), 3000);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="p-6 rounded-2xl border"
+      style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
+    >
+      <h3 className="font-semibold mb-1 flex items-center gap-2">
+        <i className="fa-solid fa-scale-balanced" style={{ color: "var(--accent-cyan)" }}></i>
+        Footer License
+      </h3>
+      <p className="text-sm mb-4" style={{ color: "var(--text-secondary)" }}>
+        Text and link shown in the footer as &quot;Licensed under …&quot;. Leave a field empty to use the default.
+      </p>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <div>
+          <label className="block text-xs font-semibold mb-1.5">Label</label>
+          <input
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            placeholder={DEFAULT_LICENSE_LABEL}
+            className="w-full px-3 py-2 rounded-xl border text-sm"
+            style={{ background: "var(--bg-primary)", borderColor: "var(--border-color)", color: "var(--text-primary)" }}
+            disabled={loading || saving}
+            maxLength={80}
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-xs font-semibold mb-1.5">Link URL</label>
+          <input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder={DEFAULT_LICENSE_URL}
+            className="w-full px-3 py-2 rounded-xl border text-sm font-mono"
+            style={{ background: "var(--bg-primary)", borderColor: "var(--border-color)", color: "var(--text-primary)" }}
+            disabled={loading || saving}
+          />
+        </div>
+      </div>
+
+      <div className="mt-4 flex items-center gap-3 flex-wrap">
+        <button
+          onClick={handleSave}
+          disabled={loading || saving}
+          className="px-5 py-2.5 rounded-xl text-sm font-semibold transition-all hover:scale-105 disabled:opacity-50"
+          style={{ background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))", color: "#fff" }}
+        >
+          {saving ? (
+            <i className="fa-solid fa-spinner fa-spin"></i>
+          ) : status === "saved" ? (
+            <i className="fa-solid fa-check"></i>
+          ) : status === "error" ? (
+            <i className="fa-solid fa-xmark"></i>
+          ) : (
+            <i className="fa-solid fa-floppy-disk"></i>
+          )}
+          <span className="ml-2">{saving ? "Saving..." : status === "saved" ? "Saved" : "Save"}</span>
+        </button>
+        {error && <span className="text-xs" style={{ color: "var(--accent-pink)" }}>{error}</span>}
+        <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+          Default: {DEFAULT_LICENSE_LABEL} → LICENSE.md
+        </span>
       </div>
     </div>
   );

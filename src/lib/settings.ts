@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { DEFAULT_LICENSE_LABEL, DEFAULT_LICENSE_URL, isSafeLicenseUrl } from "@/lib/license";
 
 /**
  * Получить настройку: сначала из БД, если нет — из .env
@@ -18,6 +19,20 @@ export async function getSetting(key: string): Promise<string | null> {
  */
 export async function getDiscordWebhookUrl(): Promise<string | null> {
   return getSetting("DISCORD_WEBHOOK_URL");
+}
+
+/**
+ * Footer license link config: DB setting, falling back to the defaults.
+ */
+export async function getLicenseConfig(): Promise<{ label: string; url: string }> {
+  const [label, url] = await Promise.all([
+    getSetting("LICENSE_LABEL"),
+    getSetting("LICENSE_URL"),
+  ]);
+  return {
+    label: label?.trim() || DEFAULT_LICENSE_LABEL,
+    url: isSafeLicenseUrl(url) ? url.trim() : DEFAULT_LICENSE_URL,
+  };
 }
 
 /**

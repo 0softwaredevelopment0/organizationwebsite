@@ -41,7 +41,6 @@ export default async function WikiPage() {
 
         {sections.map((section) => {
           const sectionArticles = articles.filter((a) => a.section === section.name);
-          if (sectionArticles.length === 0) return null;
           return (
             <section key={section.name} className="mb-12">
               <div className="flex items-center gap-3 mb-2">
@@ -51,6 +50,19 @@ export default async function WikiPage() {
               <p className="text-sm mb-6" style={{ color: "var(--text-muted)" }}>
                 {section.description}
               </p>
+
+              {sectionArticles.length === 0 && (
+                <div
+                  className="p-5 rounded-2xl border text-sm"
+                  style={{
+                    background: "var(--bg-card, rgba(255,255,255,0.03))",
+                    borderColor: "var(--border-color)",
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  No articles in this section yet.
+                </div>
+              )}
 
               <div className="grid gap-4 md:grid-cols-2">
                 {sectionArticles.map((article) => (
