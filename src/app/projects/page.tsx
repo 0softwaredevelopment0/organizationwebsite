@@ -1,4 +1,3 @@
-import Link from "next/link";
 import ProjectsClient from "./ProjectsClient";
 
 const langColors: Record<string, string> = {
@@ -38,7 +37,7 @@ async function getAllRepos() {
         stars: repo.stargazers_count || 0,
         forks: repo.forks_count || 0,
         watchers: repo.watchers_count || 0,
-        langColor: langColors[repo.language] || "#6a6a80",
+        langColor: langColors[repo.language] || "#8b949e",
         updatedAt: repo.updated_at,
         pushedAt: repo.pushed_at,
         topics: repo.topics || [],
@@ -58,39 +57,27 @@ export default async function ProjectsPage() {
   const repos = await getAllRepos();
 
   return (
-    <div className="min-h-screen" style={{ paddingTop: "var(--navbar-height)" }}>
-      {/* Header */}
-      <section className="px-6 py-16">
-        <div className="mx-auto" style={{ maxWidth: "1100px" }}>
-          <div className="flex items-center gap-4 mb-4">
-            <Link
-              href="/"
-              className="text-sm font-medium transition-colors hover:underline"
-              style={{ color: "var(--accent-cyan)" }}
-            >
-              ← Home
-            </Link>
-          </div>
-          <h1 className="text-4xl md:text-5xl font-extrabold mb-3 gradient-text">
-            <i className="fa-brands fa-github mr-3"></i>
-            All Projects
+    <div>
+      <section className="blueprint border-b" style={{ borderColor: "var(--line)" }}>
+        <div className="wrap py-14 md:py-20">
+          <p className="eyebrow">Index</p>
+          <h1 className="font-display font-bold tracking-[-0.035em] leading-[0.95] mt-5 text-[clamp(2.5rem,6vw,4.25rem)]">
+            Projects
           </h1>
-          <p className="text-base" style={{ color: "var(--text-secondary)", maxWidth: "600px" }}>
-            Open-source repositories on GitHub — sorted by popularity
+          <p className="lede mt-4">
+            Every public repository in the organization, pulled live from GitHub and ordered by
+            stars.
           </p>
           {repos && (
-            <p className="text-sm mt-2" style={{ color: "var(--text-muted)" }}>
+            <p className="mono text-[11px] uppercase tracking-[0.14em] mt-5" style={{ color: "var(--text-muted)" }}>
               {repos.length} repositories
             </p>
           )}
         </div>
       </section>
 
-      {/* Repos List */}
-      <section className="px-6 pb-24">
-        <div className="mx-auto" style={{ maxWidth: "1100px" }}>
-          <ProjectsClient repos={repos} />
-        </div>
+      <section className="wrap py-10 pb-24">
+        <ProjectsClient repos={repos} />
       </section>
     </div>
   );

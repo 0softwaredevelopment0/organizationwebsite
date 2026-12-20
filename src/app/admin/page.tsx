@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import AdminClient from "./AdminClient";
+import Icon from "@/components/Icon";
 
 function serializeNews(news: any) {
   return news.map((item: any) => ({
@@ -30,7 +31,7 @@ function LoginRequired() {
       }}
     >
       <div
-        className="w-full max-w-md p-10 rounded-3xl border text-center"
+        className="w-full max-w-md p-10 rounded-[4px] border text-center"
         style={{
           background: "var(--bg-card)",
           borderColor: "var(--border-color)",
@@ -39,12 +40,12 @@ function LoginRequired() {
         <div
           className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl"
           style={{
-            background: "linear-gradient(135deg, rgba(0,212,255,0.15), rgba(124,58,237,0.15))",
+            background: "var(--accent-soft)",
             color: "var(--accent-cyan)",
-            border: "2px solid rgba(0,212,255,0.15)",
+            border: "2px solid var(--accent-soft)",
           }}
         >
-          <i className="fa-solid fa-lock"></i>
+          <Icon name="lock" />
         </div>
 
         <h1 className="text-2xl font-extrabold mb-2 gradient-text">Access Denied</h1>
@@ -54,14 +55,14 @@ function LoginRequired() {
 
         <Link
           href="/auth/signin"
-          className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full font-semibold transition-all hover:scale-105"
+          className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full font-semibold transition-all"
           style={{
-            background: "#24292f",
-            color: "#fff",
-            boxShadow: "0 4px 15px rgba(36,41,47,0.3)",
+            background: "var(--line-strong)",
+            color: "var(--accent-contrast)",
+            boxShadow: "none",
           }}
         >
-          <i className="fa-solid fa-right-to-bracket"></i>
+          <Icon name="right-to-bracket" />
           Sign in
         </Link>
 
@@ -85,7 +86,7 @@ function NotAdmin() {
       }}
     >
       <div
-        className="w-full max-w-md p-10 rounded-3xl border text-center"
+        className="w-full max-w-md p-10 rounded-[4px] border text-center"
         style={{
           background: "var(--bg-card)",
           borderColor: "var(--border-color)",
@@ -94,12 +95,12 @@ function NotAdmin() {
         <div
           className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl"
           style={{
-            background: "linear-gradient(135deg, rgba(236,72,153,0.15), rgba(239,68,68,0.15))",
+            background: "var(--danger-soft)",
             color: "var(--accent-pink)",
-            border: "2px solid rgba(236,72,153,0.15)",
+            border: "2px solid var(--danger-soft)",
           }}
         >
-          <i className="fa-solid fa-ban"></i>
+          <Icon name="ban" />
         </div>
 
         <h1 className="text-2xl font-extrabold mb-2" style={{ color: "var(--accent-pink)" }}>
@@ -111,13 +112,13 @@ function NotAdmin() {
 
         <Link
           href="/"
-          className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full font-semibold transition-all hover:scale-105"
+          className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full font-semibold transition-all"
           style={{
-            background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-            color: "#fff",
+            background: "var(--accent)",
+            color: "var(--accent-contrast)",
           }}
         >
-          <i className="fa-solid fa-arrow-left"></i>
+          <Icon name="arrow-left" />
           Back to home
         </Link>
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, FormEvent } from "react";
+import Icon from "@/components/Icon";
 
 export default function ContactForm() {
   const [name, setName] = useState("");
@@ -41,26 +42,21 @@ export default function ContactForm() {
   };
 
   return (
-    <div
-      className="max-w-lg mx-auto p-8 rounded-2xl border"
-      style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
-    >
-      <h3 className="text-lg font-bold mb-2">Send me a message</h3>
+    <div className="panel p-7 sm:p-8 max-w-lg mx-auto" style={{ borderTop: "3px solid var(--accent)" }}>
+      <p className="eyebrow">Contact</p>
+      <h3 className="font-display text-xl font-semibold mt-3 mb-1.5">Send a message</h3>
       <p className="text-sm mb-6" style={{ color: "var(--text-secondary)" }}>
-        Your message will be sent to my Discord channel
+        Your message is delivered to the Discord channel.
       </p>
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
+          <label htmlFor="contact-name" className="label">Name</label>
           <input
+            id="contact-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl border text-sm"
-            style={{
-              background: "var(--bg-primary)",
-              borderColor: "var(--border-color)",
-              color: "var(--text-primary)",
-            }}
+            className="field"
             placeholder="Your name"
             required
             maxLength={50}
@@ -68,44 +64,37 @@ export default function ContactForm() {
           />
         </div>
         <div>
+          <label htmlFor="contact-message" className="label">Message</label>
           <textarea
+            id="contact-message"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl border text-sm min-h-[120px] resize-y"
-            style={{
-              background: "var(--bg-primary)",
-              borderColor: "var(--border-color)",
-              color: "var(--text-primary)",
-            }}
-            placeholder="Your message..."
+            className="field min-h-[120px] resize-y"
+            placeholder="Your message…"
             required
             maxLength={1000}
             disabled={status === "sending"}
           />
-          <p className="text-xs mt-1 text-right" style={{ color: "var(--text-muted)" }}>
+          <p className="text-xs mt-1.5 text-right mono" style={{ color: "var(--text-muted)" }}>
             {message.length}/1000
           </p>
         </div>
 
         {errorText && (
-          <p className="text-xs" style={{ color: "var(--accent-pink)" }}>{errorText}</p>
+          <p className="text-xs" role="alert" style={{ color: "var(--danger)" }}>
+            {errorText}
+          </p>
         )}
 
         <button
           type="submit"
           disabled={status === "sending" || !name.trim() || !message.trim()}
-          className="w-full py-3 rounded-full text-sm font-semibold transition-all hover:scale-105 disabled:opacity-50 disabled:hover:scale-100"
-          style={{
-            background: status === "success"
-              ? "var(--accent-green)"
-              : "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-            color: "#fff",
-          }}
+          className="btn btn-primary w-full"
         >
-          {status === "sending" && <span className="flex items-center justify-center gap-2"><i className="fa-solid fa-spinner fa-spin"></i> Sending...</span>}
-          {status === "success" && <span className="flex items-center justify-center gap-2"><i className="fa-solid fa-check"></i> Sent!</span>}
-          {status === "idle" && <span className="flex items-center justify-center gap-2"><i className="fa-brands fa-discord"></i> Send</span>}
-          {status === "error" && <span className="flex items-center justify-center gap-2"><i className="fa-solid fa-rotate"></i> Try again</span>}
+          {status === "sending" && <><Icon name="loader" className="animate-spin text-[15px]" /> Sending…</>}
+          {status === "success" && <><Icon name="check" className="text-[15px]" /> Sent</>}
+          {status === "idle" && <><Icon name="discord" className="text-[15px]" /> Send</>}
+          {status === "error" && <><Icon name="refresh" className="text-[15px]" /> Try again</>}
         </button>
       </form>
     </div>

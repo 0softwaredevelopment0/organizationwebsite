@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { signIn } from "next-auth/react";
+import AuthLayout from "@/components/AuthLayout";
+import Icon from "@/components/Icon";
 
 export default function TwoFactorContent() {
   const searchParams = useSearchParams();
@@ -50,136 +52,75 @@ export default function TwoFactorContent() {
   };
 
   return (
-    <div
-      className="min-h-screen flex flex-col items-center justify-center px-6 py-16"
-      style={{
-        background: "var(--bg-primary)",
-        paddingTop: "calc(var(--navbar-height) + 2rem)",
-      }}
-    >
-      <div
-        className="w-full max-w-md p-8 sm:p-10 rounded-3xl border"
-        style={{
-          background: "var(--bg-card)",
-          borderColor: "var(--border-color)",
-          boxShadow: "0 24px 60px rgba(0,0,0,0.18)",
-        }}
-      >
-        <div className="text-center">
-          <div
-            className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl"
-            style={{
-              background: "linear-gradient(135deg, rgba(0,212,255,0.15), rgba(124,58,237,0.15))",
-              color: "var(--accent-cyan)",
-              border: "2px solid rgba(0,212,255,0.15)",
-            }}
-          >
-            <i className="fa-solid fa-shield-halved"></i>
-          </div>
-          <h1 className="text-2xl font-extrabold mb-2 gradient-text">Two-step verification</h1>
-          <p className="text-sm mb-8" style={{ color: "var(--text-muted)" }}>
-            Enter the 6-digit code from your authenticator app to finish signing in.
-          </p>
-        </div>
-
-        {!challenge ? (
-          <div
-            className="text-xs p-4 rounded-xl text-left"
-            style={{
-              background: "rgba(236,72,153,0.1)",
-              color: "var(--accent-pink)",
-              border: "1px solid rgba(236,72,153,0.2)",
-            }}
-          >
-            <p className="font-semibold mb-1">
-              <i className="fa-solid fa-circle-exclamation mr-2"></i>
-              This verification link is invalid or has expired
-            </p>
-            <p style={{ color: "var(--text-secondary)" }}>Start signing in again to get a new one.</p>
-          </div>
-        ) : (
-          <>
-            {error && (
-              <div
-                className="text-xs p-3 rounded-xl mb-5 text-left"
-                style={{
-                  background: "rgba(236,72,153,0.1)",
-                  color: "var(--accent-pink)",
-                  border: "1px solid rgba(236,72,153,0.2)",
-                }}
-              >
-                <i className="fa-solid fa-triangle-exclamation mr-2"></i>
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-              <input
-                ref={inputRef}
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9 ]*"
-                maxLength={7}
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                placeholder="123456"
-                aria-label="Six-digit authentication code"
-                className="w-full text-center text-2xl font-bold tracking-[0.4em] px-4 py-3.5 rounded-2xl border outline-none"
-                style={{
-                  background: "var(--code-bg)",
-                  borderColor: "var(--border-color)",
-                  color: "var(--text-primary)",
-                }}
-              />
-              <button
-                type="submit"
-                disabled={pending}
-                className="flex items-center justify-center gap-2 w-full py-3.5 px-6 rounded-2xl font-semibold text-base transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-60 disabled:cursor-wait"
-                style={{
-                  background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                  color: "#fff",
-                }}
-              >
-                {pending ? (
-                  <>
-                    <i className="fa-solid fa-spinner fa-spin"></i>
-                    Verifying...
-                  </>
-                ) : (
-                  <>
-                    <i className="fa-solid fa-check"></i>
-                    Verify and continue
-                  </>
-                )}
-              </button>
-            </form>
-          </>
-        )}
-
-        <div className="mt-8 pt-6 border-t flex flex-col gap-2" style={{ borderColor: "var(--border-color)" }}>
-          <Link
-            href="/auth/signin"
-            className="text-xs text-center font-medium underline"
-            style={{ color: "var(--accent-cyan)" }}
-          >
+    <AuthLayout
+      eyebrow="Two-step verification"
+      title="Enter your code"
+      description="Enter the 6-digit code from your authenticator app to finish signing in."
+      footer={
+        <div className="flex flex-col gap-2">
+          <Link href="/auth/signin" className="font-medium underline underline-offset-2" style={{ color: "var(--accent)" }}>
             Use a passkey or another sign-in method
           </Link>
-          <p className="text-xs text-center" style={{ color: "var(--text-muted)" }}>
-            <i className="fa-solid fa-lock mr-1.5" style={{ color: "var(--accent-green)" }}></i>
+          <span>
+            <Icon name="lock" className="mr-1.5 text-[13px]" style={{ color: "var(--success)" }} />
             The code is checked on the server and expires after 5 minutes.
-          </p>
+          </span>
         </div>
-      </div>
+      }
+    >
+      {!challenge ? (
+        <div
+          className="text-[13px] leading-relaxed p-4 border-l-2"
+          style={{ background: "var(--danger-soft)", borderColor: "var(--danger)", color: "var(--danger)" }}
+        >
+          <p className="font-semibold mb-1 inline-flex items-center gap-2">
+            <Icon name="alert-circle" className="text-[15px]" />
+            This verification link is invalid or has expired
+          </p>
+          <p style={{ color: "var(--text-secondary)" }}>Start signing in again to get a new one.</p>
+        </div>
+      ) : (
+        <>
+          {error && (
+            <div
+              className="text-[13px] leading-relaxed px-3.5 py-3 mb-5 border-l-2"
+              style={{ background: "var(--danger-soft)", borderColor: "var(--danger)", color: "var(--danger)" }}
+            >
+              <Icon name="alert-triangle" className="mr-2 text-[14px]" />
+              {error}
+            </div>
+          )}
 
-      <Link
-        href="/"
-        className="mt-6 inline-flex items-center gap-2 text-sm font-medium transition-colors hover:opacity-80"
-        style={{ color: "var(--text-muted)" }}
-      >
-        <i className="fa-solid fa-arrow-left text-xs"></i>
-        Back to home
-      </Link>
-    </div>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <input
+              ref={inputRef}
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9 ]*"
+              maxLength={7}
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              placeholder="000000"
+              aria-label="Six-digit authentication code"
+              className="field w-full text-center mono text-2xl font-semibold tracking-[0.4em] py-3"
+            />
+            <button type="submit" disabled={pending} className="btn btn-primary w-full h-11">
+              {pending ? (
+                <>
+                  <Icon name="loader" className="animate-spin text-[17px]" />
+                  Verifying…
+                </>
+              ) : (
+                <>
+                  <Icon name="check" className="text-[17px]" />
+                  Verify and continue
+                </>
+              )}
+            </button>
+          </form>
+        </>
+      )}
+    </AuthLayout>
   );
 }

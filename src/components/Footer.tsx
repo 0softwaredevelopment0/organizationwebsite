@@ -1,83 +1,117 @@
 import Link from "next/link";
 import { getLicenseConfig } from "@/lib/settings";
+import Icon from "@/components/Icon";
 
 export default async function Footer() {
   const license = await getLicenseConfig();
   return (
-    <footer
-      className="border-t py-12 px-6"
-      style={{ background: "var(--bg-secondary)", borderColor: "var(--border-color)" }}
-    >
-      <div className="mx-auto" style={{ maxWidth: "1100px" }}>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-10 mb-10">
+    <footer className="border-t" style={{ background: "var(--bg-secondary)", borderColor: "var(--line)" }}>
+      <div className="wrap py-14">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-[1.5fr_1fr_1fr]">
           {/* Brand */}
           <div>
-            <span className="text-xl font-extrabold gradient-text">&lt;Software Development /&gt;</span>
-            <p className="mt-3 text-sm" style={{ color: "var(--text-secondary)", maxWidth: "300px" }}>
-              We build open-source tools, plugins and utilities — all under one roof.
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/rizer001-avatar.png"
+                alt=""
+                className="w-7 h-7 rounded-[3px] object-cover border"
+                style={{ borderColor: "var(--line)" }}
+              />
+              <span className="font-display font-semibold text-[16px] tracking-[-0.015em]">
+                Software Development
+              </span>
+            </div>
+            <p className="mt-4 text-sm leading-relaxed max-w-[34ch]" style={{ color: "var(--text-secondary)" }}>
+              Open-source tools, plugins and utilities — designed, shipped and maintained in public.
+            </p>
+            <p className="mt-4 mono text-[11px] uppercase tracking-[0.12em]" style={{ color: "var(--text-muted)" }}>
+              0softwaredevelopment0
             </p>
           </div>
 
-          {/* Navigation */}
+          {/* Site */}
           <div>
-            <h4 className="font-bold mb-4 text-sm">Navigation</h4>
-            <div className="flex flex-col gap-2">
-              <Link href="/" className="text-sm transition-colors hover:pl-1" style={{ color: "var(--text-muted)" }}>
-                Home
-              </Link>
-              <Link href="/news" className="text-sm transition-colors hover:pl-1" style={{ color: "var(--text-muted)" }}>
-                News
-              </Link>
-              <Link href="/#projects" className="text-sm transition-colors hover:pl-1" style={{ color: "var(--text-muted)" }}>
-                Projects
-              </Link>
-              <Link href="/#discord" className="text-sm transition-colors hover:pl-1" style={{ color: "var(--text-muted)" }}>
-                Discord
-              </Link>
+            <h2 className="mono text-[11px] font-medium uppercase tracking-[0.14em] mb-4" style={{ color: "var(--text-muted)" }}>
+              Site
+            </h2>
+            <div className="flex flex-col items-start gap-2.5">
+              {[
+                { href: "/", label: "Home" },
+                { href: "/news", label: "News" },
+                { href: "/projects", label: "Projects" },
+                { href: "/wiki", label: "Wiki" },
+                { href: "/chat", label: "Chat" },
+              ].map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="text-sm transition-colors hover:text-[var(--text)]"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {link.label}
+                </Link>
+              ))}
             </div>
           </div>
 
-          {/* Social */}
+          {/* Elsewhere */}
           <div>
-            <h4 className="font-bold mb-4 text-sm">Social</h4>
-            <div className="flex gap-3">
+            <h2 className="mono text-[11px] font-medium uppercase tracking-[0.14em] mb-4" style={{ color: "var(--text-muted)" }}>
+              Elsewhere
+            </h2>
+            <div className="flex flex-col items-start gap-2.5">
               <a
                 href="https://github.com/0softwaredevelopment0"
                 target="_blank"
                 rel="noopener"
-                className="flex items-center justify-center w-10 h-10 rounded-lg border transition-all hover:-translate-y-1"
-                style={{ background: "var(--bg-card)", borderColor: "var(--border-color)", color: "var(--text-secondary)" }}
-                aria-label="GitHub"
+                className="inline-flex items-center gap-2 text-sm transition-colors hover:text-[var(--text)]"
+                style={{ color: "var(--text-secondary)" }}
               >
-                <i className="fa-brands fa-github"></i>
+                <Icon name="github" className="text-[15px]" />
+                GitHub
               </a>
               <a
                 href="https://dsc.gg/softwaredev"
                 target="_blank"
                 rel="noopener"
-                className="flex items-center justify-center w-10 h-10 rounded-lg border transition-all hover:-translate-y-1"
-                style={{ background: "var(--bg-card)", borderColor: "var(--border-color)", color: "var(--text-secondary)" }}
-                aria-label="Discord"
+                className="inline-flex items-center gap-2 text-sm transition-colors hover:text-[var(--text)]"
+                style={{ color: "var(--text-secondary)" }}
               >
-                <i className="fa-brands fa-discord"></i>
+                <Icon name="discord" className="text-[15px]" />
+                Discord
+              </a>
+              <a
+                href="https://github.com/0softwaredevelopment0?tab=repositories"
+                target="_blank"
+                rel="noopener"
+                className="inline-flex items-center gap-2 text-sm transition-colors hover:text-[var(--text)]"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <Icon name="git-branch" className="text-[15px]" />
+                Repositories
               </a>
             </div>
           </div>
         </div>
 
-        <div className="pt-6 border-t text-center text-xs" style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}>
+        <div
+          className="mt-12 pt-6 border-t flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-[11.5px] mono"
+          style={{ borderColor: "var(--line)", color: "var(--text-muted)" }}
+        >
           <p>
             Software Development. Licensed under{" "}
             <a
               href={license.url}
               target="_blank"
               rel="noopener noreferrer"
-              style={{ color: "var(--accent-cyan)" }}
+              className="underline underline-offset-2 hover:text-[var(--text)]"
+              style={{ color: "var(--text-secondary)" }}
             >
               {license.label}
             </a>
             .
           </p>
+          <p>Built in the open.</p>
         </div>
       </div>
     </footer>

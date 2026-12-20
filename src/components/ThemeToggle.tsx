@@ -27,19 +27,24 @@ function isMode(value: string | null): value is ThemeMode {
   return value === "dark" || value === "system" || value === "light";
 }
 
-export function getStoredMode(): ThemeMode {
-  if (typeof window === "undefined") return "dark";
+function preferredMode(): ThemeMode {
+  if (typeof window === "undefined") return "system";
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
-    return isMode(saved) ? saved : "dark";
+    if (isMode(saved)) return saved;
   } catch {
-    return "dark";
+    /* Storage can be unavailable (private mode). */
   }
+  return "system";
+}
+
+export function getStoredMode(): ThemeMode {
+  return preferredMode();
 }
 
 function resolveMode(mode: ThemeMode): "dark" | "light" {
   if (mode !== "system") return mode;
-  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 function applyMode(mode: ThemeMode) {
@@ -61,7 +66,7 @@ export function setMode(mode: ThemeMode) {
 }
 
 export default function ThemeToggle({ className = "" }: { className?: string }) {
-  const [mode, setLocalMode] = useState<ThemeMode>("dark");
+  const [mode, setLocalMode] = useState<ThemeMode>("system");
 
   useEffect(() => {
     setLocalMode(getStoredMode());
@@ -75,7 +80,7 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
 
   useEffect(() => {
     if (mode !== "system") return;
-    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => applyMode("system");
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
@@ -90,16 +95,9 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
       onClick={() => setMode(next)}
       aria-label={label}
       title={label}
-      className={`inline-flex items-center justify-center rounded-full border transition-all hover:scale-105 ${className}`}
-      style={{
-        width: 38,
-        height: 38,
-        borderColor: "var(--border-color)",
-        background: "var(--bg-card)",
-        color: "var(--text-secondary)",
-      }}
+      className={`btn btn-ghost btn-icon cursor-pointer ${className}`}
     >
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
         <path d={ICON_PATHS[mode]} />
       </svg>
     </button>

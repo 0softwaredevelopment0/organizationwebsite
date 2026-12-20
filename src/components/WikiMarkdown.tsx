@@ -1,5 +1,6 @@
 import React from "react";
 import { marked, type Tokens } from "marked";
+import Icon from "@/components/Icon";
 
 // Renders admin-authored Markdown as React elements (no raw HTML output), so
 // the content is XSS-safe by construction. Raw HTML in Markdown is shown as
@@ -48,25 +49,13 @@ function renderInline(tokens: Token[] | undefined, keyPrefix: string): React.Rea
       case "escape":
         return <React.Fragment key={key}>{String(token.text ?? "")}</React.Fragment>;
       case "strong":
-        return (
-          <strong key={key} style={{ color: "var(--text-primary)" }}>
-            {renderInline(token.tokens as Token[] | undefined, key)}
-          </strong>
-        );
+        return <strong key={key}>{renderInline(token.tokens as Token[] | undefined, key)}</strong>;
       case "em":
         return <em key={key}>{renderInline(token.tokens as Token[] | undefined, key)}</em>;
       case "del":
         return <del key={key}>{renderInline(token.tokens as Token[] | undefined, key)}</del>;
       case "codespan":
-        return (
-          <code
-            key={key}
-            className="px-1.5 py-0.5 rounded-md text-[0.9em] font-mono"
-            style={{ background: "var(--code-bg)", color: "var(--accent-cyan)" }}
-          >
-            {String(token.text ?? "")}
-          </code>
-        );
+        return <code key={key}>{String(token.text ?? "")}</code>;
       case "br":
         return <br key={key} />;
       case "link": {
@@ -81,8 +70,6 @@ function renderInline(tokens: Token[] | undefined, keyPrefix: string): React.Rea
             title={typeof token.title === "string" ? token.title : undefined}
             target={external ? "_blank" : undefined}
             rel={external ? "noopener noreferrer" : undefined}
-            className="underline underline-offset-2"
-            style={{ color: "var(--accent-cyan)" }}
           >
             {children}
           </a>
@@ -97,7 +84,6 @@ function renderInline(tokens: Token[] | undefined, keyPrefix: string): React.Rea
             src={src}
             alt={typeof token.text === "string" ? token.text : ""}
             title={typeof token.title === "string" ? token.title : undefined}
-            className="max-w-full rounded-xl my-4"
           />
         );
       }
@@ -130,16 +116,12 @@ function renderTable(token: Token, key: string): React.ReactNode {
   const header = Array.isArray(token.header) ? (token.header as Token[]) : [];
   const rows = Array.isArray(token.rows) ? (token.rows as Token[][]) : [];
   return (
-    <div key={key} className="mb-6 overflow-x-auto">
-      <table className="w-full text-sm border-collapse">
+    <div key={key} className="overflow-x-auto">
+      <table>
         <thead>
           <tr>
             {header.map((cell, i) => (
-              <th
-                key={i}
-                className="text-left font-semibold px-3 py-2 border-b"
-                style={{ borderColor: "var(--border-color)", color: "var(--text-primary)" }}
-              >
+              <th key={i}>
                 {renderInline((cell.tokens as Token[] | undefined) ?? [cell], `${key}-h${i}`)}
               </th>
             ))}
@@ -149,11 +131,7 @@ function renderTable(token: Token, key: string): React.ReactNode {
           {rows.map((row, r) => (
             <tr key={r}>
               {row.map((cell, c) => (
-                <td
-                  key={c}
-                  className="px-3 py-2 border-b align-top"
-                  style={{ borderColor: "var(--border-color)", color: "var(--text-secondary)" }}
-                >
+                <td key={c}>
                   {renderInline((cell.tokens as Token[] | undefined) ?? [cell], `${key}-r${r}c${c}`)}
                 </td>
               ))}
@@ -172,58 +150,18 @@ function renderBlock(token: Token, key: string): React.ReactNode {
     case "heading": {
       const depth = Math.min(6, Math.max(1, Number(token.depth) || 1));
       const children = renderInline(token.tokens as Token[] | undefined, key);
-      if (depth === 1) {
-        return (
-          <h1 key={key} className="text-3xl font-extrabold mt-8 mb-4" style={{ color: "var(--text-primary)" }}>
-            {children}
-          </h1>
-        );
-      }
-      if (depth === 2) {
-        return (
-          <h2 key={key} className="text-2xl font-bold mt-10 mb-4" style={{ color: "var(--text-primary)" }}>
-            {children}
-          </h2>
-        );
-      }
-      if (depth === 3) {
-        return (
-          <h3 key={key} className="text-xl font-semibold mt-8 mb-3" style={{ color: "var(--text-primary)" }}>
-            {children}
-          </h3>
-        );
-      }
-      return (
-        <h4 key={key} className="text-lg font-semibold mt-6 mb-2" style={{ color: "var(--text-primary)" }}>
-          {children}
-        </h4>
-      );
+      const Tag = (`h${Math.min(depth, 4)}`) as "h1" | "h2" | "h3" | "h4";
+      return <Tag key={key}>{children}</Tag>;
     }
     case "paragraph":
-      return (
-        <p key={key} className="mb-4 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-          {renderInline(token.tokens as Token[] | undefined, key)}
-        </p>
-      );
+      return <p key={key}>{renderInline(token.tokens as Token[] | undefined, key)}</p>;
     case "text":
-      return (
-        <p key={key} className="mb-4 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-          {renderInline((token.tokens as Token[] | undefined) ?? [token], key)}
-        </p>
-      );
+      return <p key={key}>{renderInline((token.tokens as Token[] | undefined) ?? [token], key)}</p>;
     case "blockquote":
       return (
-        <blockquote
-          key={key}
-          className="mb-6 p-4 rounded-xl text-sm flex gap-3"
-          style={{
-            background: "rgba(0, 212, 255, 0.07)",
-            border: "1px solid rgba(0, 212, 255, 0.25)",
-            color: "var(--text-secondary)",
-          }}
-        >
-          <i className="fa-solid fa-circle-info mt-0.5" style={{ color: "var(--accent-cyan)" }}></i>
-          <div className="min-w-0 flex-1 space-y-2 [&>p]:mb-2 [&>p:last-child]:mb-0">
+        <blockquote key={key}>
+          <Icon name="info" className="mt-1 shrink-0 text-[16px]" style={{ color: "var(--accent)" }} />
+          <div className="min-w-0 flex-1 [&>p]:mb-2 [&>p:last-child]:mb-0 [&>h1]:mt-0 [&>h2]:mt-0 [&>h3]:mt-0">
             {Array.isArray(token.tokens)
               ? (token.tokens as Token[]).map((child, i) => renderBlock(child, `${key}-q${i}`))
               : null}
@@ -234,62 +172,42 @@ function renderBlock(token: Token, key: string): React.ReactNode {
       const text = String(token.text ?? "");
       const lang = typeof token.lang === "string" ? token.lang.trim() : "";
       return (
-        <pre
-          key={key}
-          className="mb-6 p-4 rounded-xl overflow-x-auto text-sm font-mono"
-          style={{ background: "var(--code-bg)", border: "1px solid var(--border-color)" }}
-        >
-          <code style={{ color: "var(--accent-cyan)" }} data-lang={lang || undefined}>
-            {text}
-          </code>
+        <pre key={key}>
+          <code data-lang={lang || undefined}>{text}</code>
         </pre>
       );
     }
     case "list": {
       const ordered = Boolean(token.ordered);
       const items = Array.isArray(token.items) ? (token.items as Token[]) : [];
-      const listClass = ordered ? "list-decimal ml-6 mb-6 space-y-2" : "list-disc ml-6 mb-6 space-y-2";
-      return (
-        <div key={key} style={{ color: "var(--text-secondary)" }}>
-          {ordered ? (
-            <ol
-              className={listClass}
-              start={typeof token.start === "number" && token.start !== 1 ? token.start : undefined}
-            >
-              {items.map((item, i) => renderListItem(item, `${key}-${i}`, true))}
-            </ol>
-          ) : (
-            <ul className={listClass}>
-              {items.map((item, i) => renderListItem(item, `${key}-${i}`, false))}
-            </ul>
-          )}
-        </div>
+      const start =
+        ordered && typeof token.start === "number" && token.start !== 1 ? token.start : undefined;
+      return ordered ? (
+        <ol key={key} start={start}>
+          {items.map((item, i) => renderListItem(item, `${key}-${i}`, true))}
+        </ol>
+      ) : (
+        <ul key={key}>
+          {items.map((item, i) => renderListItem(item, `${key}-${i}`, false))}
+        </ul>
       );
     }
     case "hr":
-      return <hr key={key} className="my-8" style={{ borderColor: "var(--border-color)" }} />;
+      return <hr key={key} />;
     case "table":
       return renderTable(token, key);
     case "html":
       return (
-        <p key={key} className="mb-4 leading-relaxed whitespace-pre-wrap" style={{ color: "var(--text-secondary)" }}>
+        <p key={key} className="whitespace-pre-wrap">
           {String(token.text ?? "")}
         </p>
       );
     default:
       if (Array.isArray(token.tokens) && token.tokens.length > 0) {
-        return (
-          <p key={key} className="mb-4 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            {renderInline(token.tokens as Token[], key)}
-          </p>
-        );
+        return <p key={key}>{renderInline(token.tokens as Token[], key)}</p>;
       }
       if (typeof token.text === "string" && token.text.trim()) {
-        return (
-          <p key={key} className="mb-4 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            {token.text}
-          </p>
-        );
+        return <p key={key}>{token.text}</p>;
       }
       return null;
   }
@@ -298,10 +216,9 @@ function renderBlock(token: Token, key: string): React.ReactNode {
 function renderListItem(item: Token, key: string, ordered = true): React.ReactNode {
   const childTokens = Array.isArray(item.tokens) ? (item.tokens as Token[]) : [];
   const parts: React.ReactNode[] = [];
-  const nested: React.ReactNode[] = [];
   childTokens.forEach((child, i) => {
     if (child.type === "list") {
-      nested.push(renderBlock(child, `${key}-l${i}`));
+      parts.push(renderBlock(child, `${key}-l${i}`));
     } else if (child.type === "paragraph" || child.type === "text") {
       parts.push(
         <React.Fragment key={`${key}-p${i}`}>
@@ -313,9 +230,8 @@ function renderListItem(item: Token, key: string, ordered = true): React.ReactNo
     }
   });
   return (
-    <li key={key} className="leading-relaxed pl-1" style={{ listStyleType: ordered ? undefined : "disc" }}>
+    <li key={key} style={{ listStyleType: ordered ? undefined : "square" }}>
       {parts}
-      {nested}
     </li>
   );
 }
@@ -334,11 +250,11 @@ export default function WikiMarkdown({ content }: { content: string }) {
     tokens = marked.lexer(content) as unknown as Token[];
   } catch {
     return (
-      <p className="mb-4 leading-relaxed whitespace-pre-wrap" style={{ color: "var(--text-secondary)" }}>
-        {content}
-      </p>
+      <div className="doc">
+        <p className="whitespace-pre-wrap">{content}</p>
+      </div>
     );
   }
 
-  return <>{tokens.map((token, i) => renderBlock(token, `b${i}`))}</>;
+  return <div className="doc">{tokens.map((token, i) => renderBlock(token, `b${i}`))}</div>;
 }

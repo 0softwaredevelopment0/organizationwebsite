@@ -1,5 +1,7 @@
 "use client";
 
+import Icon from "@/components/Icon";
+
 interface Repo {
   name: string;
   description: string;
@@ -40,130 +42,134 @@ function getRepoStatus(pushedAt: string): { label: string; color: string } {
     (now.getTime() - pushed.getTime()) / (1000 * 60 * 60 * 24)
   );
 
-  if (daysSince <= 7) return { label: "Active", color: "#3fb950" };
-  if (daysSince <= 30) return { label: "Maintained", color: "#d29922" };
-  if (daysSince <= 90) return { label: "Stable", color: "#8b949e" };
-  return { label: "Archived", color: "#f85149" };
+  if (daysSince <= 7) return { label: "Active", color: "var(--success)" };
+  if (daysSince <= 30) return { label: "Maintained", color: "var(--warning)" };
+  if (daysSince <= 90) return { label: "Stable", color: "var(--text-muted)" };
+  return { label: "Archived", color: "var(--danger)" };
+}
+
+const COLS =
+  "md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.7fr)_52px_52px_104px_96px_72px]";
+
+function Status({ pushedAt }: { pushedAt: string }) {
+  const status = getRepoStatus(pushedAt);
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="inline-block h-1.5 w-1.5 shrink-0" style={{ background: status.color }} />
+      {status.label}
+    </span>
+  );
 }
 
 export default function ProjectsClient({ repos }: { repos: Repo[] | null }) {
   if (!repos) {
     return (
-      <div className="text-center py-16" style={{ color: "var(--text-muted)" }}>
-        <i className="fa-solid fa-triangle-exclamation text-3xl mb-4" style={{ color: "var(--accent-orange)" }}></i>
-        <p className="text-lg font-semibold mb-2">Failed to load repositories</p>
+      <div className="panel px-6 py-10 flex flex-col items-start gap-3">
+        <p className="inline-flex items-center gap-2 text-sm" style={{ color: "var(--text-secondary)" }}>
+          <Icon name="alert-triangle" className="text-[16px]" style={{ color: "var(--warning)" }} />
+          Could not load repositories from GitHub right now.
+        </p>
         <a
           href="https://github.com/0softwaredevelopment0?tab=repositories"
           target="_blank"
           rel="noopener"
-          className="font-semibold"
-          style={{ color: "var(--accent-cyan)" }}
+          className="link-arrow"
         >
-          View on GitHub &rarr;
+          View repositories on GitHub
+          <Icon name="external-link" className="text-[13px]" />
         </a>
       </div>
     );
   }
 
   if (!repos.length) {
-    return <p className="text-center py-16" style={{ color: "var(--text-muted)" }}>No repositories found</p>;
+    return (
+      <div className="panel px-6 py-10 text-sm" style={{ color: "var(--text-muted)" }}>
+        No repositories found.
+      </div>
+    );
   }
 
   return (
-    <div className="rounded-2xl border overflow-hidden" style={{ borderColor: "var(--border-color)", background: "var(--bg-card)" }}>
-      {/* Table header */}
+    <div className="panel overflow-hidden">
+      {/* Column headers */}
       <div
-        className="hidden md:grid grid-cols-12 gap-4 px-6 py-3 text-xs font-semibold uppercase tracking-wider border-b"
-        style={{
-          color: "var(--text-muted)",
-          borderColor: "var(--border-color)",
-          background: "var(--bg-secondary)",
-        }}
+        className={`hidden md:grid ${COLS} gap-4 px-6 py-3 mono text-[10.5px] uppercase tracking-[0.12em]`}
+        style={{ background: "var(--bg-inset)", color: "var(--text-muted)", borderBottom: "1px solid var(--line)" }}
       >
-        <div className="col-span-4">Name</div>
-        <div className="col-span-3">Description</div>
-        <div className="col-span-1">Stars</div>
-        <div className="col-span-1">Forks</div>
-        <div className="col-span-1">Language</div>
-        <div className="col-span-1">Status</div>
-        <div className="col-span-1">Updated</div>
+        <div>Name</div>
+        <div>Description</div>
+        <div>Stars</div>
+        <div>Forks</div>
+        <div>Language</div>
+        <div>Status</div>
+        <div>Updated</div>
       </div>
 
-      {/* Repo rows */}
-      {repos.map((repo) => {
-        const status = getRepoStatus(repo.pushedAt);
-        return (
-          <a
-            key={repo.name}
-            href={repo.url}
-            target="_blank"
-            rel="noopener"
-            className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 px-6 py-4 border-b transition-colors hover:bg-[var(--hover-bg)]"
-            style={{ borderColor: "var(--border-color)", color: "var(--text-primary)" }}
+      {/* Rows */}
+      {repos.map((repo, idx) => (
+        <a
+          key={repo.name}
+          href={repo.url}
+          target="_blank"
+          rel="noopener"
+          className={`row-link grid grid-cols-1 ${COLS} gap-x-4 gap-y-2 px-5 md:px-6 py-4`}
+          style={{ borderTop: idx > 0 ? "1px solid var(--line)" : undefined }}
+        >
+          {/* Name */}
+          <div className="flex items-center gap-2 min-w-0">
+            <Icon name="git-branch" className="text-[14px]" style={{ color: "var(--text-muted)" }} />
+            <span className="row-title font-medium truncate transition-colors">{repo.name}</span>
+            {repo.visibility !== "public" && <span className="badge">{repo.visibility}</span>}
+          </div>
+
+          {/* Description */}
+          <div className="text-sm leading-relaxed line-clamp-2 md:line-clamp-2" style={{ color: "var(--text-secondary)" }}>
+            {repo.description}
+          </div>
+
+          {/* Stats (desktop) */}
+          <div className="hidden md:flex items-center gap-1.5 mono text-xs" style={{ color: "var(--text-muted)" }}>
+            <Icon name="star" className="text-[13px]" />
+            {repo.stars}
+          </div>
+          <div className="hidden md:flex items-center gap-1.5 mono text-xs" style={{ color: "var(--text-muted)" }}>
+            <Icon name="git-fork" className="text-[13px]" />
+            {repo.forks}
+          </div>
+          <div className="hidden md:flex items-center gap-1.5 text-xs min-w-0" style={{ color: "var(--text-muted)" }}>
+            <span className="inline-block w-2 h-2 rounded-full shrink-0" style={{ background: repo.langColor }} />
+            <span className="truncate">{repo.language}</span>
+          </div>
+          <div className="hidden md:flex items-center text-xs" style={{ color: "var(--text-secondary)" }}>
+            <Status pushedAt={repo.pushedAt} />
+          </div>
+          <div className="hidden md:flex items-center mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+            {timeAgo(repo.updatedAt)}
+          </div>
+
+          {/* Meta (mobile) */}
+          <div
+            className="md:hidden flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-[22px] mono text-[11px]"
+            style={{ color: "var(--text-muted)" }}
           >
-            {/* Name */}
-            <div className="col-span-4 flex items-center gap-2">
-              <i className="fa-solid fa-book text-sm" style={{ color: "var(--text-muted)" }}></i>
-              <span className="font-semibold truncate">{repo.name}</span>
-              <span
-                className="text-[10px] px-1.5 py-0.5 rounded-full font-medium uppercase"
-                style={{
-                  background: "rgba(0, 212, 255, 0.1)",
-                  color: "var(--accent-cyan)",
-                  border: "1px solid rgba(0, 212, 255, 0.2)",
-                }}
-              >
-                {repo.visibility}
-              </span>
-            </div>
-
-            {/* Description */}
-            <div className="col-span-3 text-sm line-clamp-2" style={{ color: "var(--text-secondary)" }}>
-              {repo.description}
-            </div>
-
-            {/* Stars */}
-            <div className="col-span-1 flex items-center gap-1 text-sm" style={{ color: "var(--text-muted)" }}>
-              <i className="fa-solid fa-star text-xs" style={{ color: "var(--accent-orange)" }}></i>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block w-2 h-2 rounded-full" style={{ background: repo.langColor }} />
+              {repo.language}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Icon name="star" className="text-[12px]" />
               {repo.stars}
-            </div>
-
-            {/* Forks */}
-            <div className="col-span-1 flex items-center gap-1 text-sm" style={{ color: "var(--text-muted)" }}>
-              <i className="fa-solid fa-code-fork text-xs"></i>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Icon name="git-fork" className="text-[12px]" />
               {repo.forks}
-            </div>
-
-            {/* Language */}
-            <div className="col-span-1 flex items-center gap-1.5 text-sm" style={{ color: "var(--text-muted)" }}>
-              <span
-                className="w-2.5 h-2.5 rounded-full inline-block"
-                style={{ background: repo.langColor }}
-              ></span>
-              <span className="truncate">{repo.language}</span>
-            </div>
-
-            {/* Status */}
-            <div className="col-span-1 flex items-center">
-              <span
-                className="text-xs px-2 py-1 rounded-full font-medium"
-                style={{
-                  background: `${status.color}15`,
-                  color: status.color,
-                  border: `1px solid ${status.color}30`,
-                }}
-              >
-                {status.label}
-              </span>
-            </div>
-
-            {/* Updated */}
-            <div className="col-span-1 flex items-center text-sm" style={{ color: "var(--text-muted)" }}>
-              {timeAgo(repo.updatedAt)}
-            </div>
-          </a>
-        );
-      })}
+            </span>
+            <Status pushedAt={repo.pushedAt} />
+            <span>{timeAgo(repo.updatedAt)}</span>
+          </div>
+        </a>
+      ))}
     </div>
   );
 }

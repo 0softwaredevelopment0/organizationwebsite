@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { startAuthentication } from "@simplewebauthn/browser";
+import Icon from "@/components/Icon";
 
 export type SensitiveResult = {
   error: string | null;
@@ -220,23 +221,23 @@ export default function StepUpDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="stepup-dialog-title"
-        className="w-full rounded-3xl border p-7 sm:p-8"
+        className="w-full rounded-[4px] border p-7 sm:p-8"
         style={{
           maxWidth: "460px",
           background: "var(--bg-card)",
           borderColor: "var(--border-color)",
-          boxShadow: "0 30px 90px rgba(0,0,0,0.45)",
+          boxShadow: "none",
         }}
       >
         <div className="flex items-start gap-4 mb-5">
           <div
-            className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg"
+            className="w-12 h-12 rounded-[4px] flex items-center justify-center shrink-0 text-lg"
             style={{
-              background: danger ? "rgba(236,72,153,0.12)" : "rgba(0,212,255,0.12)",
+              background: danger ? "var(--danger-soft)" : "var(--accent-soft)",
               color: danger ? "var(--accent-pink)" : "var(--accent-cyan)",
             }}
           >
-            <i className={`fa-solid ${danger ? "fa-triangle-exclamation" : "fa-shield-halved"}`}></i>
+            <Icon name={danger ? "fa-triangle-exclamation" : "fa-shield-halved"} />
           </div>
           <div className="min-w-0 flex-1">
             <h2 id="stepup-dialog-title" className="text-lg font-bold">
@@ -254,20 +255,20 @@ export default function StepUpDialog({
             className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-40"
             style={{ color: "var(--text-muted)", background: "var(--code-bg)" }}
           >
-            <i className="fa-solid fa-xmark"></i>
+            <Icon name="xmark" />
           </button>
         </div>
 
         {error && (
           <div
-            className="text-xs p-3 rounded-xl mb-4"
+            className="text-xs p-3 rounded-[3px] mb-4"
             style={{
-              background: "rgba(236,72,153,0.1)",
+              background: "var(--danger-soft)",
               color: "var(--accent-pink)",
-              border: "1px solid rgba(236,72,153,0.2)",
+              border: "1px solid var(--danger)",
             }}
           >
-            <i className="fa-solid fa-triangle-exclamation mr-2"></i>
+            <Icon name="triangle-exclamation" className="mr-2" />
             {error}
           </div>
         )}
@@ -277,7 +278,7 @@ export default function StepUpDialog({
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 rounded-2xl text-sm font-medium"
+              className="px-5 py-2.5 rounded-[4px] text-sm font-medium"
               style={{ color: "var(--text-muted)", border: "1px solid var(--border-color)" }}
             >
               Cancel
@@ -286,13 +287,13 @@ export default function StepUpDialog({
               ref={confirmRef}
               type="button"
               onClick={begin}
-              className="px-5 py-2.5 rounded-2xl text-sm font-semibold transition-all hover:scale-[1.02] active:scale-95"
+              className="px-5 py-2.5 rounded-[4px] text-sm font-semibold transition-all"
               style={
                 danger
-                  ? { color: "var(--accent-pink)", border: "1px solid rgba(236,72,153,0.35)" }
+                  ? { color: "var(--accent-pink)", border: "1px solid var(--danger)" }
                   : {
-                      background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                      color: "#fff",
+                      background: "var(--accent)",
+                      color: "var(--accent-contrast)",
                     }
               }
             >
@@ -303,10 +304,10 @@ export default function StepUpDialog({
 
         {stage === "working" && (
           <div
-            className="flex items-center gap-3 text-sm px-4 py-3.5 rounded-2xl"
+            className="flex items-center gap-3 text-sm px-4 py-3.5 rounded-[4px]"
             style={{ background: "var(--code-bg)", color: "var(--text-secondary)" }}
           >
-            <i className="fa-solid fa-spinner fa-spin" style={{ color: "var(--accent-cyan)" }}></i>
+            <Icon name="spinner" className="animate-spin" style={{ color: "var(--accent-cyan)" }} />
             Waiting for verification...
           </div>
         )}
@@ -321,18 +322,18 @@ export default function StepUpDialog({
               <button
                 type="button"
                 onClick={verifyPasskey}
-                className="flex items-center gap-3 w-full px-4 py-3 rounded-2xl border text-sm font-semibold transition-colors hover:opacity-90"
-                style={{ borderColor: "rgba(0,212,255,0.3)", color: "var(--accent-cyan)" }}
+                className="flex items-center gap-3 w-full px-4 py-3 rounded-[4px] border text-sm font-semibold transition-colors"
+                style={{ borderColor: "var(--accent)", color: "var(--accent-cyan)" }}
               >
-                <i className="fa-solid fa-fingerprint"></i>
+                <Icon name="fingerprint" />
                 Use a passkey
-                <i className="fa-solid fa-chevron-right ml-auto text-xs"></i>
+                <Icon name="chevron-right" className="ml-auto text-xs" />
               </button>
             )}
 
             {methods.password && (
               method === "password" ? (
-                <form onSubmit={verifyPassword} className="flex flex-col gap-2 p-3 rounded-2xl" style={{ background: "var(--code-bg)" }}>
+                <form onSubmit={verifyPassword} className="flex flex-col gap-2 p-3 rounded-[4px]" style={{ background: "var(--code-bg)" }}>
                   <input
                     ref={passwordRef}
                     type="password"
@@ -341,14 +342,14 @@ export default function StepUpDialog({
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder="Sign-in password"
                     aria-label="Sign-in password"
-                    className="w-full px-4 py-2.5 rounded-xl border text-sm outline-none"
+                    className="w-full px-4 py-2.5 rounded-[3px] border text-sm outline-none"
                     style={inputStyle}
                   />
                   <div className="flex gap-2 justify-end">
-                    <button type="button" onClick={() => { setMethod(null); setError(null); setPassword(""); }} className="px-3 py-2 rounded-xl text-xs font-medium" style={{ color: "var(--text-muted)" }}>
+                    <button type="button" onClick={() => { setMethod(null); setError(null); setPassword(""); }} className="px-3 py-2 rounded-[3px] text-xs font-medium" style={{ color: "var(--text-muted)" }}>
                       Back
                     </button>
-                    <button type="submit" className="px-4 py-2 rounded-xl text-xs font-semibold" style={{ background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))", color: "#fff" }}>
+                    <button type="submit" className="px-4 py-2 rounded-[3px] text-xs font-semibold" style={{ background: "var(--accent)", color: "var(--accent-contrast)" }}>
                       Verify password
                     </button>
                   </div>
@@ -357,19 +358,19 @@ export default function StepUpDialog({
                 <button
                   type="button"
                   onClick={() => { setMethod("password"); setError(null); }}
-                  className="flex items-center gap-3 w-full px-4 py-3 rounded-2xl border text-sm font-semibold transition-colors hover:opacity-90"
+                  className="flex items-center gap-3 w-full px-4 py-3 rounded-[4px] border text-sm font-semibold transition-colors"
                   style={{ borderColor: "var(--border-color)", color: "var(--text-secondary)" }}
                 >
-                  <i className="fa-solid fa-key"></i>
+                  <Icon name="key" />
                   Enter your sign-in password
-                  <i className="fa-solid fa-chevron-right ml-auto text-xs"></i>
+                  <Icon name="chevron-right" className="ml-auto text-xs" />
                 </button>
               )
             )}
 
             {methods.totp && (
               method === "totp" ? (
-                <form onSubmit={verifyTotp} className="flex flex-col gap-2 p-3 rounded-2xl" style={{ background: "var(--code-bg)" }}>
+                <form onSubmit={verifyTotp} className="flex flex-col gap-2 p-3 rounded-[4px]" style={{ background: "var(--code-bg)" }}>
                   <input
                     ref={codeRef}
                     type="text"
@@ -380,14 +381,14 @@ export default function StepUpDialog({
                     onChange={(event) => setCode(event.target.value)}
                     placeholder="6-digit authenticator code"
                     aria-label="Authenticator code"
-                    className="w-full px-4 py-2.5 rounded-xl border text-sm outline-none"
+                    className="w-full px-4 py-2.5 rounded-[3px] border text-sm outline-none"
                     style={inputStyle}
                   />
                   <div className="flex gap-2 justify-end">
-                    <button type="button" onClick={() => { setMethod(null); setError(null); setCode(""); }} className="px-3 py-2 rounded-xl text-xs font-medium" style={{ color: "var(--text-muted)" }}>
+                    <button type="button" onClick={() => { setMethod(null); setError(null); setCode(""); }} className="px-3 py-2 rounded-[3px] text-xs font-medium" style={{ color: "var(--text-muted)" }}>
                       Back
                     </button>
-                    <button type="submit" className="px-4 py-2 rounded-xl text-xs font-semibold" style={{ background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))", color: "#fff" }}>
+                    <button type="submit" className="px-4 py-2 rounded-[3px] text-xs font-semibold" style={{ background: "var(--accent)", color: "var(--accent-contrast)" }}>
                       Verify code
                     </button>
                   </div>
@@ -396,21 +397,21 @@ export default function StepUpDialog({
                 <button
                   type="button"
                   onClick={() => { setMethod("totp"); setError(null); }}
-                  className="flex items-center gap-3 w-full px-4 py-3 rounded-2xl border text-sm font-semibold transition-colors hover:opacity-90"
+                  className="flex items-center gap-3 w-full px-4 py-3 rounded-[4px] border text-sm font-semibold transition-colors"
                   style={{ borderColor: "var(--border-color)", color: "var(--text-secondary)" }}
                 >
-                  <i className="fa-solid fa-shield-halved"></i>
+                  <Icon name="shield-halved" />
                   Enter an authenticator code
-                  <i className="fa-solid fa-chevron-right ml-auto text-xs"></i>
+                  <Icon name="chevron-right" className="ml-auto text-xs" />
                 </button>
               )
             )}
 
             <div
-              className="text-xs p-3 rounded-xl mt-1"
+              className="text-xs p-3 rounded-[3px] mt-1"
               style={{ background: "var(--code-bg)", color: "var(--text-muted)" }}
             >
-              <i className="fa-solid fa-right-to-bracket mr-2"></i>
+              <Icon name="right-to-bracket" className="mr-2" />
               Or sign in again — a completed sign-in acts as a 15-minute verification.{" "}
               <a
                 href="/auth/signin?callbackUrl=/account"

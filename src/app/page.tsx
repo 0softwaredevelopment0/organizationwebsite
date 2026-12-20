@@ -1,6 +1,6 @@
 import Link from "next/link";
 import GitHubProjects from "@/components/GitHubProjects";
-import GradleIcon from "@/components/GradleIcon";
+import Icon from "@/components/Icon";
 
 const GITHUB_ORG = "https://github.com/0softwaredevelopment0";
 const DISCORD_INVITE = "https://dsc.gg/softwaredev";
@@ -23,320 +23,269 @@ async function getRepoCount() {
   }
 }
 
+const PILLARS = [
+  {
+    tag: "Build",
+    title: "Tools people run every day",
+    desc: "Applications, plugins, mods and utilities across desktop, web and game platforms — from Minecraft server plugins to Rust launchers.",
+  },
+  {
+    tag: "Share",
+    title: "Open by default",
+    desc: "Every repository is public on GitHub under AGPL-3.0. Issues, discussions and pull requests are open to anyone.",
+  },
+  {
+    tag: "Maintain",
+    title: "Built to keep working",
+    desc: "Shared conventions, code style and build tooling keep releases consistent and predictable across the organization.",
+  },
+];
+
+const STACK = ["Java", "Rust", "TypeScript", "Git", "Paper API", "NeoForge", "SQL", "Gradle", "Cargo", "Bash"];
+
+const ELSEWHERE = [
+  { href: GITHUB_ORG, label: "GitHub", meta: "/0softwaredevelopment0", icon: "github" },
+  { href: DISCORD_INVITE, label: "Discord", meta: "dsc.gg/softwaredev", icon: "discord" },
+  { href: `${GITHUB_ORG}?tab=repositories`, label: "Repositories", meta: "All public repos", icon: "git-branch" },
+  {
+    href: "https://github.com/0softwaredevelopment0/.github/discussions",
+    label: "Discussions",
+    meta: "Questions & ideas",
+    icon: "comment",
+  },
+];
+
 export default async function HomePage() {
   const repoCount = await getRepoCount();
   return (
     <div>
-      {/* HERO SECTION */}
-      <section
-        className="min-h-screen flex flex-col items-center justify-center text-center px-6 relative overflow-hidden"
-        style={{
-          paddingTop: "100px",
-          paddingBottom: "60px",
-        }}
-      >
-        <div className="max-w-[700px]">
-          {/* Logo */}
-          <div className="relative w-[120px] h-[120px] mx-auto mb-8">
-            <div
-              className="absolute -inset-[10px] rounded-full animate-[spin_4s_linear_infinite] opacity-60"
-              style={{
-                background: "conic-gradient(from 0deg, var(--accent-cyan), var(--accent-purple), var(--accent-pink), var(--accent-cyan))",
-                filter: "blur(8px)",
-              }}
-            />
-            <div
-              className="relative w-full h-full rounded-full overflow-hidden flex items-center justify-center border-2 z-10"
-              style={{ background: "var(--bg-card)", borderColor: "rgba(0, 212, 255, 0.3)" }}
-            >
-              <img
-                src="/rizer001-avatar.png"
-                alt="Software Development"
-                className="w-full h-full object-cover"
-              />
+      {/* HERO */}
+      <section className="blueprint border-b" style={{ borderColor: "var(--line)" }}>
+        <div className="wrap grid gap-14 py-16 md:py-24 lg:grid-cols-[minmax(0,1.2fr)_minmax(360px,0.9fr)] lg:items-end">
+          <div>
+            <p className="eyebrow">Open-source software organization</p>
+            <h1 className="font-display font-bold tracking-[-0.04em] leading-[0.9] mt-6 text-[clamp(3rem,8vw,5.75rem)]">
+              <span className="block">Software</span>
+              <span className="block">Development</span>
+            </h1>
+            <p className="lede mt-7 text-[17px] max-w-[54ch]">
+              We build open-source tools, plugins and utilities — launchers, messengers,
+              Minecraft mods and more, designed, shipped and maintained in public.
+            </p>
+            <div className="mt-9 flex flex-wrap items-center gap-3">
+              <Link href="/projects" className="btn btn-primary">
+                Browse projects
+                <Icon name="arrow-right" className="text-[15px]" />
+              </Link>
+              <a href={DISCORD_INVITE} target="_blank" rel="noopener" className="btn btn-secondary">
+                <Icon name="discord" className="text-[16px]" />
+                Join the Discord
+              </a>
+              <a
+                href={GITHUB_ORG}
+                target="_blank"
+                rel="noopener"
+                className="link-arrow ml-1"
+              >
+                <Icon name="github" className="text-[15px]" />
+                GitHub
+                <Icon name="external-link" className="text-[12px]" />
+              </a>
             </div>
           </div>
 
-          <h1
-            className="text-5xl md:text-6xl font-black mb-2"
-            style={{
-              background: "linear-gradient(135deg, var(--text-primary), var(--accent-cyan))",
-              WebkitBackgroundClip: "text",
-              WebkitTextFillColor: "transparent",
-              backgroundClip: "text",
-            }}
-          >
-            Software Development
-          </h1>
-          <p className="text-xl font-semibold mb-4" style={{ color: "var(--accent-cyan)" }}>
-            Open-Source Organization
-          </p>
-          <p className="text-base mb-9" style={{ color: "var(--text-secondary)" }}>
-            We build open-source tools, plugins and utilities — launchers, messengers,
-            mods and more, all maintained under one roof.
-          </p>
-
-          <div className="flex gap-3 justify-center flex-wrap mb-14">
-            <Link
-              href="/news"
-              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full font-semibold transition-all hover:scale-105 hover:-translate-y-1"
-              style={{
-                background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                color: "#fff",
-                boxShadow: "0 4px 15px rgba(0, 212, 255, 0.3)",
-              }}
-            >
-              <i className="fa-solid fa-newspaper"></i> News
-            </Link>
-            <a
-              href={GITHUB_ORG}
-              target="_blank"
-              rel="noopener"
-              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full font-semibold border transition-all hover:scale-105 hover:-translate-y-1"
-              style={{ borderColor: "var(--border-color)", color: "var(--text-primary)" }}
-            >
-              <i className="fa-brands fa-github"></i> GitHub
-            </a>
-            <a
-              href={DISCORD_INVITE}
-              target="_blank"
-              rel="noopener"
-              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full font-semibold border transition-all hover:scale-105 hover:-translate-y-1"
-              style={{ borderColor: "rgba(88, 101, 242, 0.3)", color: "var(--text-primary)" }}
-            >
-              <i className="fa-brands fa-discord"></i> Discord
-            </a>
-          </div>
-
-          {/* Stats */}
-          <div className="flex justify-center gap-12">
-            <div className="text-center">
-              <span className="block text-4xl font-extrabold gradient-text">{repoCount || 0}</span>
-              <span className="text-xs uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-                Projects
+          {/* Title block — the hero's signature */}
+          <aside className="title-block" aria-label="Organization at a glance">
+            <div className="title-block-head">
+              <span>Spec / 0softwaredevelopment0</span>
+              <span className="inline-flex items-center gap-1.5" style={{ color: "var(--success)" }}>
+                <span className="inline-block h-1.5 w-1.5" style={{ background: "currentColor" }} />
+                Active
               </span>
             </div>
-            <div className="text-center">
-              <span className="block text-4xl font-extrabold gradient-text">
-                <i className="fa-solid fa-medal" style={{ fontSize: "2rem" }}></i>
-              </span>
-              <span className="text-xs uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-                High Code Quality
-              </span>
-            </div>
-            <div className="text-center">
-              <span className="block text-4xl font-extrabold gradient-text">
-                <i className="fa-solid fa-code-fork" style={{ fontSize: "2rem" }}></i>
-              </span>
-              <span className="text-xs uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-                100% Open Source
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Scroll indicator */}
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 animate-bounce" style={{ color: "var(--text-muted)" }}>
-          <span className="text-xs">Scroll down</span>
-          <i className="fa-solid fa-chevron-down text-sm"></i>
+            <dl className="m-0">
+              <div className="title-block-row">
+                <dt>Organization</dt>
+                <dd className="mono text-[13px]">0softwaredevelopment0</dd>
+              </div>
+              <div className="title-block-row">
+                <dt>Public repos</dt>
+                <dd>
+                  <Link href="/projects" className="underline underline-offset-2 decoration-[var(--line)] hover:decoration-[var(--accent)]">
+                    {repoCount > 0 ? repoCount : "—"} repositories
+                  </Link>
+                </dd>
+              </div>
+              <div className="title-block-row">
+                <dt>Primary stack</dt>
+                <dd>Java · Rust · TypeScript</dd>
+              </div>
+              <div className="title-block-row">
+                <dt>License</dt>
+                <dd>
+                  <a
+                    href={`${GITHUB_ORG}/OrganizationWebsite/blob/main/LICENSE.md`}
+                    target="_blank"
+                    rel="noopener"
+                    className="underline underline-offset-2 decoration-[var(--line)] hover:decoration-[var(--accent)]"
+                  >
+                    AGPL-3.0
+                  </a>
+                </dd>
+              </div>
+              <div className="title-block-row">
+                <dt>Source</dt>
+                <dd className="mono text-[12.5px]">
+                  <a
+                    href={GITHUB_ORG}
+                    target="_blank"
+                    rel="noopener"
+                    className="underline underline-offset-2 decoration-[var(--line)] hover:decoration-[var(--accent)]"
+                  >
+                    github.com/0softwaredevelopment0
+                  </a>
+                </dd>
+              </div>
+            </dl>
+          </aside>
         </div>
       </section>
 
-      {/* ABOUT SECTION */}
-      <section className="px-6 py-24" id="about">
-        <div className="mx-auto" style={{ maxWidth: "1100px" }}>
-          <h2 className="text-3xl md:text-4xl font-extrabold mb-3 flex items-center gap-3">
-            <span
-              className="inline-flex items-center justify-center w-12 h-12 rounded-2xl border text-lg"
-              style={{
-                background: "linear-gradient(135deg, rgba(0, 212, 255, 0.1), rgba(124, 58, 237, 0.1))",
-                borderColor: "var(--border-color)",
-                color: "var(--accent-cyan)",
-              }}
-            >
-              <i className="fa-solid fa-people-group"></i>
-            </span>
-            About the organization
-          </h2>
-          <p className="text-base mb-14" style={{ color: "var(--text-secondary)", maxWidth: "600px" }}>
-            A community of developers turning ideas into open-source software
-          </p>
+      {/* ABOUT */}
+      <section className="section" id="about" style={{ borderTop: 0 }}>
+        <div className="wrap">
+          <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+            <div>
+              <p className="eyebrow">About</p>
+              <h2 className="section-title">A small org, run like a workshop.</h2>
+            </div>
+            <p className="lede text-[15px] md:max-w-[40ch]">
+              A community of developers turning ideas into open-source software — and keeping it
+              maintained after the first release.
+            </p>
+          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-14">
-            {[
-              { icon: "fa-cubes", title: "Software Development", desc: "We create applications, tools, mods and plugins across various platforms and languages." },
-              { icon: "fa-cloud-arrow-up", title: "Open Source", desc: "Every project is open source on GitHub and licensed under AGPL-3.0. We believe in the power of community." },
-              { icon: "fa-rocket", title: "Consistency", desc: "Shared conventions, code style and build systems across all our repositories." },
-            ].map((card, i) => (
-              <div key={i} className="card p-8 group">
-                <div
-                  className="w-13 h-13 rounded-2xl flex items-center justify-center text-xl mb-5 transition-all"
-                  style={{
-                    background: "linear-gradient(135deg, rgba(0, 212, 255, 0.1), rgba(124, 58, 237, 0.1))",
-                    color: "var(--accent-cyan)",
-                  }}
-                >
-                  <i className={`fa-solid ${card.icon}`}></i>
-                </div>
-                <h3 className="font-bold mb-3">{card.title}</h3>
-                <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>{card.desc}</p>
+          <div className="mt-12 grid md:grid-cols-3 border-t" style={{ borderColor: "var(--line)" }}>
+            {PILLARS.map((pillar, i) => (
+              <div
+                key={pillar.tag}
+                className={[
+                  "pt-6 pb-6 md:pb-0",
+                  i > 0 ? "border-t md:border-t-0 md:border-l" : "",
+                  i > 0 ? "md:pl-8 md:pr-4" : "md:pr-8",
+                  i < PILLARS.length - 1 ? "md:pr-8" : "",
+                ].join(" ")}
+                style={{ borderColor: "var(--line)" }}
+              >
+                <p className="mono text-[11px] font-medium uppercase tracking-[0.14em]" style={{ color: "var(--text-muted)" }}>
+                  {pillar.tag}
+                </p>
+                <h3 className="mt-2.5 font-display text-[19px] font-semibold tracking-[-0.015em]">
+                  {pillar.title}
+                </h3>
+                <p className="mt-2 text-[15px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                  {pillar.desc}
+                </p>
               </div>
             ))}
           </div>
 
-          {/* Technologies */}
-          <div>
-            <h3 className="text-xl font-bold mb-5">Technologies</h3>
-            <div className="flex flex-wrap gap-3">
-              {[
-                { icon: "fa-brands fa-java", label: "Java" },
-                { icon: "fa-brands fa-rust", label: "Rust" },
-                { icon: "fa-solid fa-code", label: "TypeScript" },
-                { icon: "fa-brands fa-git-alt", label: "Git" },
-                { icon: "fa-solid fa-cube", label: "Paper API" },
-                { icon: "fa-solid fa-cubes", label: "NeoForge" },
-                { icon: "fa-solid fa-database", label: "SQL" },
-                { label: "Gradle", custom: <GradleIcon /> },
-                { icon: "fa-solid fa-gears", label: "Cargo" },
-                { icon: "fa-solid fa-terminal", label: "Bash" },
-              ].map((skill) => (
-                <span
-                  key={skill.label}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-sm font-medium border transition-all hover:-translate-y-0.5 cursor-default"
-                  style={{
-                    background: "var(--bg-card)",
-                    borderColor: "var(--border-color)",
-                    color: "var(--text-secondary)",
-                  }}
+          {/* Stack */}
+          <div className="mt-14">
+            <p className="eyebrow mb-4">Stack we work in</p>
+            <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border-l border-t" style={{ borderColor: "var(--line)" }}>
+              {STACK.map((item) => (
+                <li
+                  key={item}
+                  className="flex items-center gap-2.5 px-4 py-3 border-r border-b mono text-[12.5px]"
+                  style={{ borderColor: "var(--line)", color: "var(--text-secondary)" }}
                 >
-                  {skill.custom ? (
-                    <span className="inline-flex w-[1em]" style={{ color: "var(--accent-cyan)" }}>
-                      {skill.custom}
-                    </span>
-                  ) : (
-                    <i className={skill.icon} style={{ color: "var(--accent-cyan)" }}></i>
-                  )}
-                  {skill.label}
-                </span>
+                  <span className="inline-block h-1 w-1 shrink-0" style={{ background: "var(--accent)" }} />
+                  {item}
+                </li>
               ))}
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      {/* PROJECTS */}
+      <section className="section" id="projects">
+        <div className="wrap">
+          <div className="flex items-end justify-between gap-6">
+            <div>
+              <p className="eyebrow">Projects</p>
+              <h2 className="section-title">What we&apos;re shipping.</h2>
+            </div>
+            <Link href="/projects" className="link-arrow hidden sm:inline-flex shrink-0">
+              All repositories
+              <Icon name="arrow-right" className="text-[15px]" />
+            </Link>
+          </div>
+          <p className="lede mt-4">
+            The most-starred repositories, pulled live from the organization&apos;s GitHub.
+          </p>
+          <div className="mt-10">
+            <GitHubProjects />
+          </div>
+        </div>
+      </section>
+
+      {/* COMMUNITY */}
+      <section className="section" id="discord">
+        <div className="wrap">
+          <div className="panel p-7 sm:p-10 grid gap-8 lg:grid-cols-[1fr_auto] lg:items-center">
+            <div>
+              <p className="eyebrow">Community</p>
+              <h2 className="section-title">Talk to the people who build it.</h2>
+              <p className="lede mt-4">
+                Questions, bug reports, feature ideas or just a chat — the Discord server is where
+                updates land first. Messages from the server also show up in the site chat.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row lg:flex-col gap-3">
+              <Link href="/chat" className="btn btn-primary">
+                Open site chat
+                <Icon name="arrow-right" className="text-[15px]" />
+              </Link>
+              <a href={DISCORD_INVITE} target="_blank" rel="noopener" className="btn btn-secondary">
+                <Icon name="discord" className="text-[16px]" />
+                Join Discord
+              </a>
             </div>
           </div>
         </div>
       </section>
 
-      {/* PROJECTS SECTION */}
-      <section className="px-6 py-24" id="projects">
-        <div className="mx-auto" style={{ maxWidth: "1100px" }}>
-          <h2 className="text-3xl md:text-4xl font-extrabold mb-3 flex items-center gap-3">
-            <span
-              className="inline-flex items-center justify-center w-12 h-12 rounded-2xl border text-lg"
-              style={{
-                background: "linear-gradient(135deg, rgba(0, 212, 255, 0.1), rgba(124, 58, 237, 0.1))",
-                borderColor: "var(--border-color)",
-                color: "var(--accent-cyan)",
-              }}
-            >
-              <i className="fa-solid fa-folder-open"></i>
-            </span>
-            Projects
-          </h2>
-          <p className="text-base mb-14" style={{ color: "var(--text-secondary)", maxWidth: "600px" }}>
-            Everything we maintain on GitHub
-          </p>
-
-          <GitHubProjects />
-        </div>
-      </section>
-
-      {/* DISCORD SECTION — now links to /chat */}
-      <section className="px-6 py-16" id="discord">
-        <div className="mx-auto text-center" style={{ maxWidth: "700px" }}>
-          <div className="text-5xl mb-5" style={{ color: "#5865f2" }}>
-            <i className="fa-brands fa-discord"></i>
-          </div>
-          <h2
-            className="text-3xl md:text-4xl font-extrabold mb-4"
-            style={{
-              background: "linear-gradient(135deg, #5865f2, var(--accent-purple))",
-              WebkitBackgroundClip: "text",
-              WebkitTextFillColor: "transparent",
-              backgroundClip: "text",
-            }}
-          >
-            Community
-          </h2>
-          <p className="text-base mb-8" style={{ color: "var(--text-secondary)" }}>
-            Join the chat — talk, ask questions, follow updates
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <Link
-              href="/chat"
-              className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-full text-sm font-bold transition-all hover:scale-105 hover:-translate-y-1"
-              style={{
-                background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                color: "#fff",
-                boxShadow: "0 4px 15px rgba(0, 212, 255, 0.3)",
-              }}
-            >
-              <i className="fa-solid fa-comment"></i>
-              Open chat
-            </Link>
-            <a
-              href={DISCORD_INVITE}
-              target="_blank"
-              rel="noopener"
-              className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-full text-sm font-bold border transition-all hover:scale-105 hover:-translate-y-1"
-              style={{
-                borderColor: "rgba(88, 101, 242, 0.3)",
-                color: "#5865f2",
-              }}
-            >
-              <i className="fa-brands fa-discord"></i>
-              Open in Discord
-            </a>
-          </div>
-        </div>
-      </section>
-
-      {/* CONTACT SECTION */}
-      <section className="px-6 py-24" id="contact">
-        <div className="mx-auto" style={{ maxWidth: "1100px" }}>
-          <h2 className="text-3xl md:text-4xl font-extrabold mb-3 flex items-center gap-3">
-            <span
-              className="inline-flex items-center justify-center w-12 h-12 rounded-2xl border text-lg"
-              style={{
-                background: "linear-gradient(135deg, rgba(0, 212, 255, 0.1), rgba(124, 58, 237, 0.1))",
-                borderColor: "var(--border-color)",
-                color: "var(--accent-cyan)",
-              }}
-            >
-              <i className="fa-solid fa-link"></i>
-            </span>
-            Links
-          </h2>
-          <p className="text-base mb-14" style={{ color: "var(--text-secondary)", maxWidth: "600px" }}>
-            Where to find us
-          </p>
-          <div className="flex justify-center gap-5 flex-wrap">
-            {[
-              { href: GITHUB_ORG, icon: "fa-brands fa-github", label: "GitHub" },
-              { href: DISCORD_INVITE, icon: "fa-brands fa-discord", label: "Discord" },
-              { href: `${GITHUB_ORG}?tab=repositories`, icon: "fa-brands fa-github", label: "All repos" },
-              { href: "https://github.com/0softwaredevelopment0/.github/discussions", icon: "fa-solid fa-comments", label: "Discussions" },
-            ].map((link) => (
+      {/* ELSEWHERE */}
+      <section className="section" id="contact">
+        <div className="wrap">
+          <p className="eyebrow">Elsewhere</p>
+          <h2 className="section-title">Find us.</h2>
+          <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-l border-t" style={{ borderColor: "var(--line)" }}>
+            {ELSEWHERE.map((link) => (
               <a
                 key={link.label}
                 href={link.href}
                 target="_blank"
                 rel="noopener"
-                className="flex flex-col items-center gap-3 px-8 py-7 min-w-[150px] rounded-2xl border transition-all hover:-translate-y-2"
-                style={{
-                  background: "var(--bg-card)",
-                  borderColor: "var(--border-color)",
-                }}
+                className="group flex items-center justify-between gap-3 px-5 py-5 border-r border-b transition-colors hover:bg-[var(--hover-bg)]"
+                style={{ borderColor: "var(--line)" }}
               >
-                <i className={`${link.icon} text-3xl transition-transform hover:scale-110`} style={{ color: "var(--accent-cyan)" }}></i>
-                <span className="text-sm font-semibold" style={{ color: "var(--text-secondary)" }}>{link.label}</span>
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2 font-display font-semibold text-[16px]">
+                    <Icon name={link.icon} className="text-[15px]" style={{ color: "var(--text-muted)" }} />
+                    {link.label}
+                  </span>
+                  <span className="block mt-1 pl-[23px] mono text-[11px] truncate" style={{ color: "var(--text-muted)" }}>
+                    {link.meta}
+                  </span>
+                </span>
+                <Icon
+                  name="external-link"
+                  className="text-[14px] transition-colors group-hover:text-[var(--accent)]"
+                  style={{ color: "var(--text-muted)" }}
+                />
               </a>
             ))}
           </div>

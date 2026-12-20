@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getWikiArticle, getWikiArticles } from "@/lib/wiki";
 import WikiMarkdown from "@/components/WikiMarkdown";
+import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
@@ -42,52 +43,56 @@ export default async function WikiArticlePage({
   );
 
   return (
-    <div className="px-6 py-16">
-      <div className="mx-auto" style={{ maxWidth: "800px" }}>
-        <Link
-          href="/wiki"
-          className="inline-flex items-center gap-2 text-sm font-semibold mb-8 transition-colors hover:gap-3"
-          style={{ color: "var(--accent-cyan)" }}
-        >
-          <i className="fa-solid fa-arrow-left"></i> Back to wiki
+    <div className="wrap py-12 md:py-16">
+      <div className="max-w-[840px] mx-auto">
+        <Link href="/wiki" className="link-arrow">
+          <Icon name="arrow-left" className="text-[14px]" />
+          Wiki
         </Link>
 
-        <article>
-          <div className="flex items-center gap-3 mb-2">
-            <i className={article.icon} style={{ color: "var(--accent-cyan)" }}></i>
-            <span className="text-xs uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
-              {article.section}
-            </span>
+        <article className="mt-8">
+          <div className="flex items-center gap-2 mono text-[11px] uppercase tracking-[0.12em]" style={{ color: "var(--accent)" }}>
+            <Icon name={article.icon} className="text-[14px]" />
+            {article.section}
           </div>
-          <h1 className="text-3xl md:text-4xl font-extrabold mb-2">{article.title}</h1>
-          <div className="text-xs mb-8" style={{ color: "var(--text-muted)" }}>
+          <h1 className="font-display font-bold tracking-[-0.03em] leading-[1.05] mt-4 text-[clamp(2rem,5vw,3.1rem)]">
+            {article.title}
+          </h1>
+          <p className="mt-3 mono text-[11px] uppercase tracking-[0.1em]" style={{ color: "var(--text-muted)" }}>
             Updated {article.updated}
-          </div>
+          </p>
 
-          <div>
-            <WikiMarkdown content={article.content} />
-          </div>
+          <hr className="rule my-8" />
+
+          <WikiMarkdown content={article.content} />
         </article>
 
         {sectionArticles.length > 0 && (
-          <div className="mt-14">
-            <h2 className="text-lg font-bold mb-4" style={{ color: "var(--text-primary)" }}>
+          <aside className="mt-14 pt-8 border-t" style={{ borderColor: "var(--line-strong)" }}>
+            <h2 className="mono text-[11px] font-medium uppercase tracking-[0.14em] mb-3" style={{ color: "var(--text-muted)" }}>
               More in {article.section}
             </h2>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div>
               {sectionArticles.map((a) => (
                 <Link
                   key={a.slug}
                   href={`/wiki/${a.slug}`}
-                  className="flex items-center gap-2 p-4 rounded-xl border transition-all hover:scale-[1.02]"
-                  style={{ borderColor: "var(--border-color)" }}
+                  className="row-link group flex items-center justify-between gap-4 px-2 sm:px-3 py-3.5 border-b"
+                  style={{ borderColor: "var(--line)" }}
                 >
-                  <i className={a.icon} style={{ color: "var(--accent-purple)" }}></i>
-                  <span className="font-semibold">{a.title}</span>
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon name={a.icon} className="text-[14px]" style={{ color: "var(--text-muted)" }} />
+                    <span className="row-title font-medium truncate transition-colors">{a.title}</span>
+                  </span>
+                  <Icon
+                    name="arrow-right"
+                    className="text-[15px] shrink-0 transition-transform group-hover:translate-x-1"
+                    style={{ color: "var(--text-muted)" }}
+                  />
                 </Link>
               ))}
             </div>
-          </div>
+          </aside>
         )}
       </div>
     </div>

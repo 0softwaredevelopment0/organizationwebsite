@@ -5,6 +5,8 @@ import { startAuthentication } from "@simplewebauthn/browser";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import AuthLayout from "@/components/AuthLayout";
+import Icon from "@/components/Icon";
 
 type ProviderInfo = {
   id: string;
@@ -26,7 +28,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 function GoogleIcon() {
   return (
-    <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+    <svg width="17" height="17" viewBox="0 0 48 48" aria-hidden="true" className="shrink-0">
       <path
         fill="#EA4335"
         d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
@@ -48,39 +50,23 @@ function GoogleIcon() {
 }
 
 function ProviderIcon({ id }: { id: string }) {
-  if (id === "github") return <i className="fa-brands fa-github text-xl"></i>;
-  if (id === "discord") return <i className="fa-brands fa-discord text-xl"></i>;
+  if (id === "github") return <Icon name="github" className="text-[17px]" />;
+  if (id === "discord") return <Icon name="discord" className="text-[17px]" />;
   if (id === "google") return <GoogleIcon />;
-  if (id === "passkey") return <i className="fa-solid fa-fingerprint text-xl"></i>;
-  return <i className="fa-solid fa-right-to-bracket text-xl"></i>;
+  if (id === "passkey") return <Icon name="fingerprint" className="text-[17px]" />;
+  return <Icon name="login" className="text-[17px]" />;
 }
 
-const BUTTON_STYLES: Record<string, React.CSSProperties> = {
-  passkey: {
-    background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-    color: "#fff",
-    border: "1px solid rgba(255,255,255,0.08)",
-    boxShadow: "0 4px 20px rgba(0,212,255,0.3)",
-  },
-  github: {
-    background: "#24292f",
-    color: "#fff",
-    border: "1px solid rgba(255,255,255,0.08)",
-    boxShadow: "0 4px 20px rgba(36,41,47,0.35)",
-  },
-  discord: {
-    background: "#5865f2",
-    color: "#fff",
-    border: "1px solid rgba(255,255,255,0.08)",
-    boxShadow: "0 4px 20px rgba(88,101,242,0.35)",
-  },
-  google: {
-    background: "var(--bg-card)",
-    color: "var(--text-primary)",
-    border: "1px solid var(--border-color)",
-    boxShadow: "0 4px 20px rgba(0,0,0,0.12)",
-  },
-};
+function ErrorBox({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      className="text-[13px] leading-relaxed px-3.5 py-3 mb-5 border-l-2"
+      style={{ background: "var(--danger-soft)", borderColor: "var(--danger)", color: "var(--danger)" }}
+    >
+      {children}
+    </div>
+  );
+}
 
 function SignInContent() {
   const searchParams = useSearchParams();
@@ -164,143 +150,93 @@ function SignInContent() {
     ? ERROR_MESSAGES[error] || "Sign-in failed. Please try again."
     : flowError;
 
+  const visibleProviders = providers.filter(
+    (provider) => provider.id !== "passkey" || passkeySupported,
+  );
+
   return (
-    <div
-      className="min-h-screen flex flex-col items-center justify-center px-6 py-16"
-      style={{
-        background: "var(--bg-primary)",
-        paddingTop: "calc(var(--navbar-height) + 2rem)",
-      }}
+    <AuthLayout
+      eyebrow="Account access"
+      title="Sign in"
+      description="Continue to Software Development with a passkey, or with one of the providers below."
+      footer={
+        <span>
+          <Icon name="lock" className="mr-1.5 text-[13px]" style={{ color: "var(--success)" }} />
+          With a provider, authentication happens on their site. With a passkey, it happens on your
+          device — we only store the public key, never a password.
+        </span>
+      }
     >
-      <div
-        className="w-full max-w-md p-8 sm:p-10 rounded-3xl border"
-        style={{
-          background: "var(--bg-card)",
-          borderColor: "var(--border-color)",
-          boxShadow: "0 24px 60px rgba(0,0,0,0.18)",
-        }}
-      >
-        <div className="text-center">
-          <div
-            className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl"
-            style={{
-              background: "linear-gradient(135deg, rgba(0,212,255,0.15), rgba(124,58,237,0.15))",
-              color: "var(--accent-cyan)",
-              border: "2px solid rgba(0,212,255,0.15)",
-            }}
-          >
-            <i className="fa-solid fa-right-to-bracket"></i>
-          </div>
+      {errorMessage && (
+        <ErrorBox>
+          <Icon name="alert-triangle" className="mr-2 text-[14px]" />
+          {errorMessage}
+        </ErrorBox>
+      )}
 
-          <h1 className="text-2xl font-extrabold mb-2 gradient-text">Sign in</h1>
-          <p className="text-sm mb-8" style={{ color: "var(--text-muted)" }}>
-            Continue to Software Development. Use a passkey, or one of the providers — no separate
-            password to remember.
-          </p>
-        </div>
-
-        {errorMessage && (
-          <div
-            className="text-xs p-3 rounded-xl mb-5 text-left"
-            style={{
-              background: "rgba(236,72,153,0.1)",
-              color: "var(--accent-pink)",
-              border: "1px solid rgba(236,72,153,0.2)",
-            }}
-          >
-            <i className="fa-solid fa-triangle-exclamation mr-2"></i>
-            {errorMessage}
+      <div className="flex flex-col gap-2.5">
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-6 text-sm" style={{ color: "var(--text-muted)" }}>
+            <Icon name="loader" className="animate-spin text-[15px]" />
+            Checking available providers…
           </div>
+        ) : visibleProviders.length === 0 ? (
+          <div
+            className="text-[13px] leading-relaxed p-4 border-l-2"
+            style={{ background: "var(--danger-soft)", borderColor: "var(--danger)", color: "var(--danger)" }}
+          >
+            <p className="font-semibold mb-2 inline-flex items-center gap-2">
+              <Icon name="alert-circle" className="text-[15px]" />
+              No sign-in providers configured
+            </p>
+            <p className="mb-2" style={{ color: "var(--text-secondary)" }}>
+              Add OAuth credentials to <code>.env</code>:
+            </p>
+            {["GITHUB_CLIENT_ID", "DISCORD_CLIENT_ID", "GOOGLE_CLIENT_ID"].map((key) => (
+              <code
+                key={key}
+                className="block mono text-[12px] px-2 py-1 mb-1 rounded-[2px] border"
+                style={{ background: "var(--code-bg)", borderColor: "var(--line)", color: "var(--text-primary)" }}
+              >
+                {key}=...
+              </code>
+            ))}
+          </div>
+        ) : (
+          visibleProviders.map((provider) => {
+            const isPasskey = provider.id === "passkey";
+            return (
+              <button
+                key={provider.id}
+                type="button"
+                onClick={() => handleSignIn(provider.id)}
+                disabled={pending !== null}
+                className={`btn w-full h-11 ${isPasskey ? "btn-primary" : "btn-secondary"}`}
+              >
+                {pending === provider.id ? (
+                  <Icon name="loader" className="animate-spin text-[17px]" />
+                ) : (
+                  <ProviderIcon id={provider.id} />
+                )}
+                {pending === provider.id
+                  ? isPasskey
+                    ? "Waiting for your device…"
+                    : "Redirecting…"
+                  : `Continue with ${provider.name}`}
+              </button>
+            );
+          })
         )}
-
-        <div className="flex flex-col gap-3">
-          {loading ? (
-            <div
-              className="flex items-center justify-center gap-2 py-6 text-sm"
-              style={{ color: "var(--text-muted)" }}
-            >
-              <i className="fa-solid fa-spinner fa-spin"></i>
-              Checking available providers...
-            </div>
-          ) : providers.length === 0 ? (
-            <div
-              className="text-xs p-4 rounded-xl text-left"
-              style={{
-                background: "rgba(236,72,153,0.1)",
-                color: "var(--accent-pink)",
-                border: "1px solid rgba(236,72,153,0.2)",
-              }}
-            >
-              <p className="font-semibold mb-2">
-                <i className="fa-solid fa-circle-exclamation mr-2"></i>
-                No sign-in providers configured
-              </p>
-              <p className="mb-2" style={{ color: "var(--text-secondary)" }}>
-                Add OAuth credentials to <code>.env</code>:
-              </p>
-              {["GITHUB_CLIENT_ID", "DISCORD_CLIENT_ID", "GOOGLE_CLIENT_ID"].map((key) => (
-                <code
-                  key={key}
-                  className="block text-xs px-1.5 py-1 mb-1 rounded"
-                  style={{ background: "var(--code-bg)" }}
-                >
-                  {key}=...
-                </code>
-              ))}
-            </div>
-          ) : (
-            providers
-              .filter((provider) => provider.id !== "passkey" || passkeySupported)
-              .map((provider) => (
-                <button
-                  key={provider.id}
-                  onClick={() => handleSignIn(provider.id)}
-                  disabled={pending !== null}
-                  className="flex items-center justify-center gap-3 w-full py-3.5 px-6 rounded-2xl font-semibold text-base transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-60 disabled:cursor-wait"
-                  style={BUTTON_STYLES[provider.id] || BUTTON_STYLES.github}
-                >
-                  {pending === provider.id ? (
-                    <i className="fa-solid fa-spinner fa-spin text-xl"></i>
-                  ) : (
-                    <ProviderIcon id={provider.id} />
-                  )}
-                  {pending === provider.id
-                    ? provider.id === "passkey"
-                      ? "Waiting for your device..."
-                      : "Redirecting..."
-                    : `Continue with ${provider.name}`}
-                </button>
-              ))
-          )}
-        </div>
-
-        <p className="mt-5 text-xs leading-relaxed text-center" style={{ color: "var(--text-muted)" }}>
-          No passkey yet? Sign in with a provider once, then add one on your{" "}
-          <Link href="/account" className="underline" style={{ color: "var(--accent-cyan)" }}>
-            account page
-          </Link>
-          .
-        </p>
-
-        <div className="mt-8 pt-6 border-t" style={{ borderColor: "var(--border-color)" }}>
-          <p className="text-xs leading-relaxed text-center" style={{ color: "var(--text-muted)" }}>
-            <i className="fa-solid fa-lock mr-1.5" style={{ color: "var(--accent-green)" }}></i>
-            With a provider, authentication happens on their site. With a passkey, it happens on your
-            device — we only store the public key, never a password.
-          </p>
-
-        </div>
       </div>
 
-      <Link
-        href="/"
-        className="mt-6 inline-flex items-center gap-2 text-sm font-medium transition-colors hover:opacity-80"
-        style={{ color: "var(--text-muted)" }}
-      >
-        <i className="fa-solid fa-arrow-left text-xs"></i>
-        Back to home
-      </Link>
-    </div>
+      <p className="mt-5 text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
+        No passkey yet? Sign in with a provider once, then add one on your{" "}
+        <Link href="/account" className="underline underline-offset-2" style={{ color: "var(--accent)" }}>
+          account page
+        </Link>
+        .
+      </p>
+    </AuthLayout>
   );
 }
 

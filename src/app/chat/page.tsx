@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import DiscordWidget from "@/components/DiscordWidget";
+import Icon from "@/components/Icon";
 
 interface ChatMsg {
   id: string;
@@ -214,112 +215,140 @@ export default function ChatPage() {
     return d.toLocaleDateString("en-US", { day: "numeric", month: "short" });
   };
 
-  return (
-    <div className="min-h-screen px-6 py-12">
-      <div className="mx-auto" style={{ maxWidth: "1050px" }}>
-        {/* Header */}
-        <div className="flex items-center gap-4 mb-10">
-          <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl"
-            style={{
-              background: "linear-gradient(135deg, rgba(88,101,242,0.15), rgba(124,58,237,0.15))",
-              color: "#5865f2",
-              border: "2px solid rgba(88,101,242,0.2)",
-            }}
-          >
-            <i className="fa-brands fa-discord"></i>
-          </div>
-          <div>
-            <h1 className="text-3xl font-extrabold gradient-text">Discord</h1>
-            <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-              Software Development community — message history
-            </p>
-          </div>
-          <a
-            href={DISCORD_INVITE}
-            target="_blank"
-            rel="noopener"
-            className="ml-auto hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all hover:scale-105"
-            style={{
-              background: "#5865f2", color: "#fff",
-              boxShadow: "0 4px 15px rgba(88,101,242,0.3)",
-            }}
-          >
-            <i className="fa-brands fa-discord"></i> Join
-          </a>
-        </div>
+  const serverState = previewLoading
+    ? { label: "Checking…", color: "var(--text-muted)" }
+    : preview?.configured && preview?.online
+      ? { label: "Online", color: "var(--success)" }
+      : preview?.configured && !preview?.online
+        ? { label: "Unavailable", color: "var(--danger)" }
+        : { label: "Not configured", color: "var(--text-muted)" };
 
-        {/* Server Preview Card */}
-        <a href={DISCORD_INVITE} target="_blank" rel="noopener" className="block mb-10 group">
-          <div
-            className="rounded-2xl border overflow-hidden transition-all hover:scale-[1.01] hover:-translate-y-1"
-            style={{ background: "linear-gradient(135deg, rgba(88,101,242,0.08), rgba(124,58,237,0.05))", borderColor: "rgba(88,101,242,0.2)" }}
-          >
-            <div className="flex items-center gap-5 p-6">
-              <div
-                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex-shrink-0 flex items-center justify-center text-3xl overflow-hidden transition-transform group-hover:scale-105"
-                style={{ background: preview?.icon ? "transparent" : "linear-gradient(135deg, #5865f2, var(--accent-purple))", color: "#fff" }}
-              >
-                {preview?.icon ? <img src={preview.icon} alt="" className="w-full h-full object-cover" /> : <i className="fa-brands fa-discord"></i>}
+  const canSend = Boolean(input.trim()) && !sending && cooldownLeftMs <= 0 && !lockedDown;
+
+  return (
+    <div>
+      {/* Header */}
+      <section className="blueprint border-b" style={{ borderColor: "var(--line)" }}>
+        <div className="wrap py-12 md:py-16">
+          <div className="flex flex-wrap items-end justify-between gap-5">
+            <div>
+              <p className="eyebrow">Community</p>
+              <h1 className="font-display font-bold tracking-[-0.035em] leading-[0.95] mt-5 text-[clamp(2.5rem,6vw,4rem)]">
+                Chat
+              </h1>
+              <p className="lede mt-3">
+                Messages from the Software Development Discord server, mirrored on the site.
+              </p>
+            </div>
+            <a href={DISCORD_INVITE} target="_blank" rel="noopener" className="btn btn-secondary">
+              <Icon name="discord" className="text-[16px]" />
+              Open in Discord
+              <Icon name="external-link" className="text-[13px]" />
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <div className="wrap py-10 pb-20">
+        {/* Server preview */}
+        <a
+          href={DISCORD_INVITE}
+          target="_blank"
+          rel="noopener"
+          className="panel group block mb-8 overflow-hidden transition-colors hover:border-[var(--line-strong)]"
+        >
+          <div className="flex items-center gap-4 sm:gap-5 p-5 sm:p-6">
+            <div
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-[3px] border flex-shrink-0 flex items-center justify-center text-2xl overflow-hidden"
+              style={{
+                background: preview?.icon ? "transparent" : "var(--accent-soft)",
+                borderColor: "var(--line)",
+                color: "var(--accent)",
+              }}
+            >
+              {preview?.icon ? (
+                <img src={preview.icon} alt="" className="w-full h-full object-cover" />
+              ) : (
+                <Icon name="discord" />
+              )}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <h2 className="font-display text-xl font-semibold tracking-[-0.02em] truncate">
+                  {preview?.name || "Discord Server"}
+                </h2>
+                <span className="badge" style={{ color: serverState.color }}>
+                  {previewLoading ? (
+                    <Icon name="loader" className="animate-spin text-[11px]" />
+                  ) : (
+                    <span className="inline-block h-1.5 w-1.5" style={{ background: "currentColor" }} />
+                  )}
+                  {serverState.label}
+                </span>
               </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-3 mb-1">
-                  <h2 className="text-xl font-extrabold truncate">{preview?.name || "Discord Server"}</h2>
-                  <span
-                    className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full font-medium flex-shrink-0"
-                    style={{
-                      background: previewLoading ? "var(--bg-primary)" : preview?.configured && preview?.online ? "rgba(16,185,129,0.12)" : preview?.configured && !preview?.online ? "rgba(239,68,68,0.12)" : "var(--bg-primary)",
-                      color: previewLoading ? "var(--text-muted)" : preview?.configured && preview?.online ? "var(--accent-green)" : preview?.configured && !preview?.online ? "var(--accent-pink)" : "var(--text-muted)",
-                      border: "1px solid", borderColor: previewLoading ? "var(--border-color)" : preview?.configured && preview?.online ? "rgba(16,185,129,0.25)" : preview?.configured && !preview?.online ? "rgba(239,68,68,0.25)" : "var(--border-color)",
-                    }}
-                  >
-                    {previewLoading ? (<><i className="fa-solid fa-spinner fa-spin text-[10px]"></i> Checking...</>)
-                    : preview?.configured && preview?.online ? (<><i className="fa-solid fa-circle text-[8px]"></i> Online</>)
-                    : preview?.configured && !preview?.online ? (<><i className="fa-solid fa-circle text-[8px]"></i> Unavailable</>)
-                    : (<><i className="fa-solid fa-minus text-[8px]"></i> Not configured</>)}
+              {preview?.description && (
+                <p className="text-sm mt-1 line-clamp-1" style={{ color: "var(--text-secondary)" }}>
+                  {preview.description}
+                </p>
+              )}
+              <div
+                className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 mono text-[11px]"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon name="users" className="text-[13px]" />
+                  {previewLoading ? "…" : preview?.memberCount || 0} members
+                </span>
+                {preview?.configured && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-1.5 w-1.5"
+                      style={{ background: preview?.online ? "var(--success)" : "var(--danger)" }}
+                    />
+                    {previewLoading ? "…" : `${preview?.onlineCount || 0} online`}
                   </span>
-                </div>
-                {preview?.description && <p className="text-sm mb-2 line-clamp-1" style={{ color: "var(--text-secondary)" }}>{preview.description}</p>}
-                <div className="flex items-center gap-4 text-sm" style={{ color: "var(--text-muted)" }}>
-                  <span className="flex items-center gap-1.5"><i className="fa-solid fa-user-group text-xs"></i>{previewLoading ? <span>...</span> : <span>{preview?.memberCount || 0}</span>}</span>
-                  {preview?.configured && <span className="flex items-center gap-1.5"><i className="fa-solid fa-signal text-xs" style={{ color: preview?.online ? "var(--accent-green)" : undefined }}></i>{previewLoading ? <span>...</span> : <span>{preview?.onlineCount || 0} online</span>}</span>}
-                  <span className="hidden sm:flex items-center gap-1.5 ml-auto"><i className="fa-solid fa-arrow-up-right-from-square text-xs"></i> Open in Discord</span>
-                </div>
+                )}
+                <span className="hidden sm:inline-flex items-center gap-1.5 sm:ml-auto transition-colors group-hover:text-[var(--text)]">
+                  <Icon name="external-link" className="text-[12px]" />
+                  Open in Discord
+                </span>
               </div>
             </div>
           </div>
         </a>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
           {/* Main chat area */}
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 flex flex-col gap-5 min-w-0">
             {/* Messages */}
-            <div
-              className="rounded-2xl border overflow-hidden mb-6"
-              style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
-            >
-              <div className="flex items-center justify-between px-5 py-3 border-b" style={{ borderColor: "var(--border-color)" }}>
-                <span className="text-sm font-semibold flex items-center gap-2">
-                  <i className="fa-solid fa-hashtag text-xs" style={{ color: "var(--text-muted)" }}></i>
-                  message history
+            <div className="panel overflow-hidden">
+              <div
+                className="flex items-center justify-between gap-3 px-5 py-3 border-b"
+                style={{ borderColor: "var(--line)", background: "var(--bg-inset)" }}
+              >
+                <span
+                  className="mono text-[11px] uppercase tracking-[0.12em] flex items-center gap-2"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <Icon name="hash" className="text-[13px]" />
+                  message-history
                 </span>
                 <div className="flex items-center gap-2">
                   {isAdmin && messages.length > 0 && (
                     <button
-                      onClick={() => { setShowPurgeModal(true); setPurgeConfirmed(false); }}
-                      className="text-xs px-3 py-1.5 rounded-full transition-all hover:scale-105"
-                      style={{ background: "rgba(236,72,153,0.08)", color: "var(--accent-pink)", border: "1px solid rgba(236,72,153,0.2)" }}
+                      type="button"
+                      onClick={() => {
+                        setShowPurgeModal(true);
+                        setPurgeConfirmed(false);
+                      }}
+                      className="btn btn-danger btn-sm"
                     >
-                      <i className="fa-solid fa-trash-can mr-1"></i>
+                      <Icon name="trash" className="text-[13px]" />
                       Clear
                     </button>
                   )}
-                  <button
-                    onClick={fetchMessages}
-                    className="text-xs px-3 py-1.5 rounded-full transition-all hover:scale-105"
-                    style={{ background: "var(--bg-primary)", color: "var(--text-muted)", border: "1px solid var(--border-color)" }}
-                  >
-                    <i className="fa-solid fa-rotate mr-1"></i>
+                  <button type="button" onClick={fetchMessages} className="btn btn-ghost btn-sm">
+                    <Icon name="refresh" className="text-[13px]" />
                     Refresh
                   </button>
                 </div>
@@ -328,49 +357,76 @@ export default function ChatPage() {
               <div
                 ref={messagesScrollRef}
                 onScroll={handleMessagesScroll}
-                className="divide-y overflow-y-auto"
-                style={{ borderColor: "var(--border-color)", maxHeight: "min(60vh, 520px)" }}
+                className="overflow-y-auto"
+                style={{ maxHeight: "min(60vh, 540px)" }}
               >
                 {loading ? (
-                  <div className="flex items-center justify-center gap-2 py-16 text-sm" style={{ color: "var(--text-muted)" }}>
-                    <i className="fa-solid fa-spinner fa-spin"></i> Loading messages...
+                  <div
+                    className="flex items-center justify-center gap-2 py-16 mono text-xs"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    <Icon name="loader" className="animate-spin text-[15px]" />
+                    Loading messages…
                   </div>
                 ) : error ? (
-                  <div className="py-16 text-center">
-                    <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl" style={{ background: "rgba(236,72,153,0.1)", color: "var(--accent-pink)" }}>
-                      <i className="fa-solid fa-circle-exclamation"></i>
-                    </div>
-                    <p className="text-sm mb-4" style={{ color: "var(--text-muted)" }}>{error}</p>
-                    <button onClick={fetchMessages} className="px-5 py-2 rounded-full text-sm font-medium transition-all hover:scale-105" style={{ background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))", color: "#fff" }}>
+                  <div className="py-14 px-6 flex flex-col items-center text-center gap-3">
+                    <Icon name="alert-circle" className="text-[22px]" style={{ color: "var(--danger)" }} />
+                    <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+                      {error}
+                    </p>
+                    <button type="button" onClick={fetchMessages} className="btn btn-primary btn-sm">
                       Try again
                     </button>
                   </div>
                 ) : messages.length === 0 ? (
-                  <div className="py-16 text-center">
-                    <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl" style={{ background: "rgba(0,212,255,0.1)", color: "var(--accent-cyan)" }}>
-                      <i className="fa-solid fa-comment-slash"></i>
-                    </div>
-                    <p className="text-sm" style={{ color: "var(--text-muted)" }}>No messages yet</p>
-                    <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>Send the first message!</p>
+                  <div className="py-14 px-6 text-center">
+                    <Icon
+                      name="comment-slash"
+                      className="text-[22px] mb-3"
+                      style={{ color: "var(--text-muted)" }}
+                    />
+                    <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+                      No messages yet.
+                    </p>
+                    <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+                      Sign in and send the first one.
+                    </p>
                   </div>
                 ) : (
                   messages.map((msg) => (
-                    <div key={msg.id} className="px-5 py-4 hover:bg-[var(--hover-bg)] transition-colors">
+                    <div
+                      key={msg.id}
+                      className="px-5 py-4 border-b last:border-b-0"
+                      style={{ borderColor: "var(--line)" }}
+                    >
                       <div className="flex items-start gap-3">
-                        <div className="w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold overflow-hidden"
-                          style={{ background: msg.author.avatar ? "transparent" : "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))", color: "#fff" }}
+                        <div
+                          className="w-9 h-9 rounded-[3px] border flex-shrink-0 flex items-center justify-center mono text-[12px] font-semibold overflow-hidden"
+                          style={{
+                            background: msg.author.avatar ? "transparent" : "var(--accent-soft)",
+                            borderColor: "var(--line)",
+                            color: "var(--accent)",
+                          }}
                         >
-                          {msg.author.avatar
-                            ? <img src={msg.author.avatar} alt="" className="w-full h-full object-cover" />
-                            : msg.author.name.charAt(0).toUpperCase()
-                          }
+                          {msg.author.avatar ? (
+                            <img src={msg.author.avatar} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            msg.author.name.charAt(0).toUpperCase()
+                          )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="text-sm font-semibold truncate">{msg.author.name}</span>
-                            <span className="text-xs flex-shrink-0" style={{ color: "var(--text-muted)" }}>{formatTime(msg.timestamp)}</span>
+                          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 mb-0.5">
+                            <span className="text-sm font-medium truncate">{msg.author.name}</span>
+                            <span className="mono text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                              {formatTime(msg.timestamp)}
+                            </span>
                           </div>
-                          <p className="text-sm whitespace-pre-wrap break-words" style={{ color: "var(--text-secondary)" }}>{msg.content}</p>
+                          <p
+                            className="text-sm whitespace-pre-wrap break-words leading-relaxed"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            {msg.content}
+                          </p>
                         </div>
                       </div>
                     </div>
@@ -381,77 +437,93 @@ export default function ChatPage() {
             </div>
 
             {/* Send */}
-            <div className="rounded-2xl border p-5" style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}>
+            <div className="panel p-5">
               {session ? (
                 <>
                   {lockedDown && (
                     <div
-                      className="mb-3 flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold"
-                      style={{
-                        background: "rgba(239,68,68,0.1)",
-                        border: "1px solid rgba(239,68,68,0.25)",
-                        color: "var(--accent-pink)",
-                      }}
+                      className="mb-4 flex items-center gap-2 px-3.5 py-2.5 border-l-2 text-[13px]"
+                      style={{ background: "var(--danger-soft)", borderColor: "var(--danger)", color: "var(--danger)" }}
                     >
-                      <i className="fa-solid fa-lock"></i>
-                      LOCKDOWN — message sending is disabled by an administrator
+                      <Icon name="lock" className="text-[14px]" />
+                      Messages are disabled by an administrator.
                     </div>
                   )}
-                  <form onSubmit={handleSend} className="flex gap-3">
-                    <input value={input} onChange={(e) => setInput(e.target.value)}
-                      placeholder={lockedDown ? "Chat is locked down" : "Write a message..."} maxLength={2000}
-                      className="flex-1 px-4 py-3 rounded-xl border text-sm outline-none transition-all focus:border-[var(--accent-cyan)]"
-                      style={{ background: "var(--bg-primary)", borderColor: "var(--border-color)", color: "var(--text-primary)" }}
-                      disabled={sending || lockedDown} />
-                    <button type="submit" disabled={sending || !input.trim() || cooldownLeftMs > 0 || lockedDown}
-                      className="px-6 py-3 rounded-xl font-semibold text-sm transition-all hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
-                      style={{ background: !input.trim() || cooldownLeftMs > 0 || lockedDown ? "var(--bg-primary)" : "linear-gradient(135deg, #5865f2, var(--accent-purple))",
-                        color: !input.trim() || cooldownLeftMs > 0 || lockedDown ? "var(--text-muted)" : "#fff", border: !input.trim() || cooldownLeftMs > 0 || lockedDown ? "1px solid var(--border-color)" : "none" }}
+                  <form onSubmit={handleSend} className="flex gap-2.5">
+                    <input
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      placeholder={lockedDown ? "Chat is locked down" : "Write a message…"}
+                      maxLength={2000}
+                      aria-label="Message"
+                      className="field flex-1 min-w-0"
+                      disabled={sending || lockedDown}
+                    />
+                    <button
+                      type="submit"
+                      disabled={!canSend}
+                      className="btn btn-primary px-5 min-w-[96px]"
                     >
-                      {sending ? <i className="fa-solid fa-spinner fa-spin"></i>
-                      : sendStatus === "sent" ? <i className="fa-solid fa-check" style={{ color: "var(--accent-green)" }}></i>
-                      : sendStatus === "error" ? <i className="fa-solid fa-xmark" style={{ color: "var(--accent-pink)" }}></i>
-                      : lockedDown ? <i className="fa-solid fa-lock"></i>
-                      : cooldownLeftMs > 0 ? <i className="fa-solid fa-hourglass-half"></i>
-                      : <i className="fa-solid fa-paper-plane"></i>}
-                      <span className="ml-2 hidden sm:inline">
-                        {sending ? "Sending..."
-                          : sendStatus === "sent" ? "Sent"
-                          : sendStatus === "error" ? "Error"
-                          : lockedDown ? "Locked"
-                          : cooldownLeftMs > 0 ? `${(Math.min(cooldownLeftMs, 1000) / 1000).toFixed(1)}s`
-                          : "Send"}
+                      {sending ? (
+                        <Icon name="loader" className="animate-spin text-[15px]" />
+                      ) : sendStatus === "sent" ? (
+                        <Icon name="check" className="text-[15px]" />
+                      ) : sendStatus === "error" ? (
+                        <Icon name="x" className="text-[15px]" />
+                      ) : lockedDown ? (
+                        <Icon name="lock" className="text-[15px]" />
+                      ) : cooldownLeftMs > 0 ? (
+                        <Icon name="hourglass" className="text-[15px]" />
+                      ) : (
+                        <Icon name="send" className="text-[15px]" />
+                      )}
+                      <span className="hidden sm:inline">
+                        {sending
+                          ? "Sending…"
+                          : sendStatus === "sent"
+                            ? "Sent"
+                            : sendStatus === "error"
+                              ? "Error"
+                              : lockedDown
+                                ? "Locked"
+                                : cooldownLeftMs > 0
+                                  ? `${(Math.min(cooldownLeftMs, 1000) / 1000).toFixed(1)}s`
+                                  : "Send"}
                       </span>
                     </button>
                   </form>
 
-                  {/* Cooldown + Queue indicators */}
-                  <div className="flex items-center gap-4 mt-3 text-xs" style={{ color: "var(--text-muted)" }}>
-                    <span className="flex items-center gap-1.5">
-                      <i className={`fa-solid ${cooldownLeftMs > 0 ? "fa-hourglass-half" : "fa-circle"}`}
-                        style={{ color: cooldownLeftMs > 0 ? "var(--accent-orange)" : "var(--accent-green)" }}>
-                      </i>
+                  {/* Cooldown + queue indicators */}
+                  <div
+                    className="flex flex-wrap items-center gap-x-5 gap-y-1.5 mt-3 mono text-[11px]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className="inline-block h-1.5 w-1.5"
+                        style={{ background: cooldownLeftMs > 0 ? "var(--warning)" : "var(--success)" }}
+                      />
                       CD: {(Math.min(cooldownLeftMs, 1000) / 1000).toFixed(1)}s
                     </span>
-                    <span className="flex items-center gap-1.5">
-                      <i className="fa-solid fa-list-ol" style={{ color: queueDepth > 0 ? "var(--accent-cyan)" : undefined }}></i>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Icon name="list-ol" className="text-[13px]" />
                       Queue: {queueDepth}
                     </span>
-                    <span className="ml-auto flex items-center gap-1.5">
-                      <i className="fa-solid fa-gauge-simple-high"></i>
+                    <span className="ml-auto inline-flex items-center gap-1.5">
+                      <Icon name="gauge" className="text-[13px]" />
                       1 msg/sec
                     </span>
                   </div>
                 </>
               ) : (
-                <div className="text-center py-3">
-                  <p className="text-sm mb-2" style={{ color: "var(--text-secondary)" }}>
-                    <i className="fa-solid fa-lock mr-2" style={{ color: "var(--accent-cyan)" }}></i>
-                    Sign in to send messages
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-sm inline-flex items-center gap-2" style={{ color: "var(--text-secondary)" }}>
+                    <Icon name="lock" className="text-[14px]" style={{ color: "var(--text-muted)" }} />
+                    Sign in to send messages.
                   </p>
-                  <Link href="/auth/signin" className="inline-flex items-center gap-2 px-5 py-2 rounded-full text-sm font-semibold transition-all hover:scale-105"
-                    style={{ background: "#24292f", color: "#fff" }}>
-                    <i className="fa-solid fa-right-to-bracket"></i> Sign in
+                  <Link href="/auth/signin" className="btn btn-secondary btn-sm">
+                    <Icon name="login" className="text-[14px]" />
+                    Sign in
                   </Link>
                 </div>
               )}
@@ -459,160 +531,174 @@ export default function ChatPage() {
           </div>
 
           {/* Sidebar */}
-          <div className="space-y-6">
-            <div className="rounded-2xl border p-4 sm:p-6" style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}>
-              <div className="flex items-center gap-3 mb-4">
-                <div className="text-3xl" style={{ color: "#5865f2" }}><i className="fa-brands fa-discord"></i></div>
-                <h3 className="text-xl font-extrabold" style={{ background: "linear-gradient(135deg, #5865f2, var(--accent-purple))", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}>
-                  Discord Server
-                </h3>
+          <aside className="flex flex-col gap-5">
+            <div className="panel p-5">
+              <div
+                className="flex items-center gap-2.5 pb-4 mb-4 border-b"
+                style={{ borderColor: "var(--line)" }}
+              >
+                <Icon name="discord" className="text-[18px]" style={{ color: "var(--accent)" }} />
+                <h3 className="font-display text-[17px] font-semibold tracking-[-0.015em]">Discord server</h3>
               </div>
               <div
-                className="rounded-xl overflow-hidden border mb-5 mx-auto w-full"
-                style={{ borderColor: "var(--border-color)", background: "var(--bg-primary)", maxWidth: "350px" }}
+                className="border overflow-hidden mb-4 mx-auto w-full"
+                style={{ borderColor: "var(--line)", maxWidth: "350px" }}
               >
                 <DiscordWidget />
               </div>
-              <a href={DISCORD_INVITE} target="_blank" rel="noopener"
-                className="flex items-center justify-center gap-2 w-full py-3.5 rounded-full text-sm font-bold transition-all hover:scale-105"
-                style={{ background: "#5865f2", color: "#fff", boxShadow: "0 4px 15px rgba(88,101,242,0.4)" }}>
-                <i className="fa-brands fa-discord"></i> Join
+              <a href={DISCORD_INVITE} target="_blank" rel="noopener" className="btn btn-secondary w-full">
+                <Icon name="discord" className="text-[15px]" />
+                Join the server
               </a>
             </div>
 
             {/* Stats */}
-            <div className="rounded-2xl border p-6" style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}>
-              <h4 className="text-sm font-semibold mb-4 flex items-center gap-2">
-                <i className="fa-solid fa-chart-simple" style={{ color: "var(--accent-cyan)" }}></i>
+            <div className="panel p-5">
+              <h4
+                className="mono text-[11px] font-medium uppercase tracking-[0.12em] mb-4 flex items-center gap-2"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <Icon name="bar-chart" className="text-[13px]" />
                 Statistics
               </h4>
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-sm">
-                  <span style={{ color: "var(--text-secondary)" }}>Messages sent</span>
-                  <span className="font-bold gradient-text">{totalCount}</span>
+              <dl className="space-y-2.5 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <dt style={{ color: "var(--text-secondary)" }}>Messages sent</dt>
+                  <dd className="mono text-[13px] font-medium">{totalCount}</dd>
                 </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span style={{ color: "var(--text-secondary)" }}>Showing</span>
-                  <span className="font-bold text-xs" style={{ color: "var(--text-muted)" }}>{messages.length}</span>
+                <div className="flex items-center justify-between gap-3">
+                  <dt style={{ color: "var(--text-secondary)" }}>Showing</dt>
+                  <dd className="mono text-xs" style={{ color: "var(--text-muted)" }}>{messages.length}</dd>
                 </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span style={{ color: "var(--text-secondary)" }}>Server</span>
-                  <span className="font-bold text-xs" style={{ color: "var(--text-muted)" }}>
-                    {previewLoading ? <span>...</span>
-                    : preview?.configured && preview?.online ? <span style={{ color: "var(--accent-green)" }}>Available</span>
-                    : preview?.configured && !preview?.online ? <span style={{ color: "var(--accent-pink)" }}>Unavailable</span>
-                    : <span>Not configured</span>}
-                  </span>
+                <div className="flex items-center justify-between gap-3">
+                  <dt style={{ color: "var(--text-secondary)" }}>Server</dt>
+                  <dd className="mono text-xs" style={{ color: serverState.color }}>
+                    {previewLoading ? "…" : serverState.label}
+                  </dd>
                 </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span style={{ color: "var(--text-secondary)" }}>Webhook</span>
-                  <span className="font-bold text-xs" style={{ color: "var(--text-muted)" }}>
-                    {previewLoading ? <span>...</span>
-                    : preview?.webhook?.valid ? <span style={{ color: "var(--accent-green)" }}>Active</span>
-                    : preview?.webhook?.configured ? <span style={{ color: "var(--accent-pink)" }}>Invalid</span>
-                    : "Not configured"}
-                  </span>
+                <div className="flex items-center justify-between gap-3">
+                  <dt style={{ color: "var(--text-secondary)" }}>Webhook</dt>
+                  <dd className="mono text-xs">
+                    {previewLoading ? (
+                      <span style={{ color: "var(--text-muted)" }}>…</span>
+                    ) : preview?.webhook?.valid ? (
+                      <span style={{ color: "var(--success)" }}>Active</span>
+                    ) : preview?.webhook?.configured ? (
+                      <span style={{ color: "var(--danger)" }}>Invalid</span>
+                    ) : (
+                      <span style={{ color: "var(--text-muted)" }}>Not configured</span>
+                    )}
+                  </dd>
                 </div>
-              </div>
+              </dl>
             </div>
 
-            {/* Purge (admin only, in sidebar) */}
+            {/* Purge (admin only) */}
             {isAdmin && totalCount > 0 && (
               <button
-                onClick={() => { setShowPurgeModal(true); setPurgeConfirmed(false); }}
-                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-full text-sm font-semibold border transition-all hover:scale-105"
-                style={{ borderColor: "rgba(236,72,153,0.3)", color: "var(--accent-pink)" }}
+                type="button"
+                onClick={() => {
+                  setShowPurgeModal(true);
+                  setPurgeConfirmed(false);
+                }}
+                className="btn btn-danger w-full"
               >
-                <i className="fa-solid fa-trash-can"></i>
+                <Icon name="trash" className="text-[15px]" />
                 Clear history
               </button>
             )}
-          </div>
+          </aside>
         </div>
       </div>
 
-      {/* Purge Confirmation Modal */}
+      {/* Purge confirmation modal */}
       {showPurgeModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center px-6" onClick={() => setShowPurgeModal(false)}>
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center px-5"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="purge-title"
+          onClick={() => setShowPurgeModal(false)}
+        >
+          <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.55)" }} />
           <div
-            className="relative w-full max-w-md p-8 rounded-3xl border z-10"
-            style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
+            className="relative w-full max-w-md panel z-10 p-6 sm:p-7"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Warning icon */}
-            <div
-              className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-5 text-2xl"
-              style={{ background: "rgba(236,72,153,0.12)", color: "var(--accent-pink)", border: "2px solid rgba(236,72,153,0.2)" }}
-            >
-              <i className="fa-solid fa-triangle-exclamation"></i>
+            <div className="flex items-start gap-3.5 mb-5">
+              <span
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center border"
+                style={{ borderColor: "var(--danger)", color: "var(--danger)", background: "var(--danger-soft)" }}
+              >
+                <Icon name="alert-triangle" className="text-[17px]" />
+              </span>
+              <div>
+                <h2 id="purge-title" className="font-display text-xl font-semibold tracking-[-0.02em]">
+                  Clear chat history?
+                </h2>
+                <p className="text-[13px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                  This action cannot be undone.
+                </p>
+              </div>
             </div>
 
-            <h2 className="text-xl font-extrabold text-center mb-2" style={{ color: "var(--accent-pink)" }}>
-              Clear history?
-            </h2>
-            <p className="text-sm text-center mb-6" style={{ color: "var(--text-secondary)" }}>
-              This action cannot be undone
-            </p>
-
-            {/* What will be deleted */}
             <div
-              className="p-4 rounded-2xl mb-5 space-y-2"
-              style={{ background: "var(--bg-primary)", border: "1px solid var(--border-color)" }}
+              className="p-4 border mb-5"
+              style={{ background: "var(--bg-inset)", borderColor: "var(--line)" }}
             >
-              <p className="text-xs font-semibold flex items-center gap-2" style={{ color: "var(--text-muted)" }}>
-                <i className="fa-solid fa-list"></i>
-                Will be deleted:
+              <p
+                className="mono text-[10.5px] uppercase tracking-[0.12em] mb-2.5"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Will be deleted
               </p>
-              <div className="space-y-1.5 text-sm">
-                <div className="flex items-center justify-between">
+              <div className="space-y-2 text-sm">
+                <div className="flex items-center justify-between gap-3">
                   <span style={{ color: "var(--text-secondary)" }}>Messages in history</span>
-                  <span className="font-bold" style={{ color: "var(--accent-pink)" }}>{totalCount}</span>
+                  <span className="mono font-medium" style={{ color: "var(--danger)" }}>{totalCount}</span>
                 </div>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <span style={{ color: "var(--text-secondary)" }}>Send statistics</span>
-                  <span className="font-bold" style={{ color: "var(--accent-pink)" }}>Will be reset</span>
+                  <span className="mono text-xs" style={{ color: "var(--danger)" }}>Reset</span>
                 </div>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <span style={{ color: "var(--text-secondary)" }}>Discord messages</span>
-                  <span style={{ color: "var(--text-muted)" }}>Unaffected</span>
+                  <span className="mono text-xs" style={{ color: "var(--text-muted)" }}>Unaffected</span>
                 </div>
               </div>
             </div>
 
-            {/* Checkbox */}
             <label className="flex items-start gap-3 mb-6 cursor-pointer">
               <input
                 type="checkbox"
                 checked={purgeConfirmed}
                 onChange={(e) => setPurgeConfirmed(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded accent-[var(--accent-pink)]"
+                className="mt-1 w-4 h-4 accent-[var(--danger)]"
               />
-              <span className="text-sm" style={{ color: "var(--text-secondary)" }}>
-                I understand that {totalCount} message{totalCount !== 1 ? "s" : ""} will be permanently deleted and statistics will be reset
+              <span className="text-[13px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                I understand that {totalCount} message{totalCount !== 1 ? "s" : ""} will be permanently
+                deleted and statistics will be reset.
               </span>
             </label>
 
-            {/* Buttons */}
-            <div className="flex gap-3">
-              <button
-                onClick={() => setShowPurgeModal(false)}
-                className="flex-1 py-3 rounded-full text-sm font-semibold transition-all hover:scale-105"
-                style={{ background: "var(--bg-primary)", color: "var(--text-secondary)", border: "1px solid var(--border-color)" }}
-              >
+            <div className="flex gap-2.5">
+              <button type="button" onClick={() => setShowPurgeModal(false)} className="btn btn-ghost flex-1">
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handlePurge}
                 disabled={!purgeConfirmed || purging}
-                className="flex-1 py-3 rounded-full text-sm font-semibold transition-all hover:scale-105 disabled:opacity-40 disabled:cursor-not-allowed"
-                style={{
-                  background: !purgeConfirmed ? "var(--bg-primary)" : "linear-gradient(135deg, var(--accent-pink), #ef4444)",
-                  color: !purgeConfirmed ? "var(--text-muted)" : "#fff",
-                  border: !purgeConfirmed ? "1px solid var(--border-color)" : "none",
-                }}
+                className="btn btn-danger flex-1"
               >
-                {purging ? <><i className="fa-solid fa-spinner fa-spin mr-2"></i>Clearing...</> : "Clear"}
+                {purging ? (
+                  <>
+                    <Icon name="loader" className="animate-spin text-[15px]" />
+                    Clearing…
+                  </>
+                ) : (
+                  "Clear history"
+                )}
               </button>
             </div>
           </div>

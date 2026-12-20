@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import AuthLayout from "@/components/AuthLayout";
+import Icon from "@/components/Icon";
 
 const errors: Record<string, { title: string; description: string }> = {
   OAuthAccountNotLinked: {
@@ -33,51 +35,19 @@ function ErrorContent() {
   const info = errors[error] || errors.default;
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center px-6"
-      style={{
-        background: "var(--bg-primary)",
-        paddingTop: "var(--navbar-height)",
-      }}
-    >
+    <AuthLayout eyebrow="Authentication error" title={info.title}>
       <div
-        className="w-full max-w-md p-10 rounded-3xl border text-center"
-        style={{
-          background: "var(--bg-card)",
-          borderColor: "var(--border-color)",
-        }}
+        className="flex gap-3 text-[13px] leading-relaxed p-4 border-l-2 mb-6"
+        style={{ background: "var(--danger-soft)", borderColor: "var(--danger)", color: "var(--danger)" }}
       >
-        <div
-          className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl"
-          style={{
-            background: "linear-gradient(135deg, rgba(236,72,153,0.15), rgba(239,68,68,0.15))",
-            color: "var(--accent-pink)",
-            border: "2px solid rgba(236,72,153,0.15)",
-          }}
-        >
-          <i className="fa-solid fa-triangle-exclamation"></i>
-        </div>
-
-        <h1 className="text-2xl font-extrabold mb-2" style={{ color: "var(--accent-pink)" }}>
-          {info.title}
-        </h1>
-        <p className="text-sm mb-8" style={{ color: "var(--text-muted)" }}>
-          {info.description}
-        </p>
-
-        <Link
-          href="/auth/signin"
-          className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full font-semibold transition-all hover:scale-105"
-          style={{
-            background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-            color: "#fff",
-          }}
-        >
-          <i className="fa-solid fa-arrow-left"></i>
-          Try again
-        </Link>
+        <Icon name="alert-triangle" className="mt-0.5 shrink-0 text-[16px]" />
+        <span style={{ color: "var(--text-secondary)" }}>{info.description}</span>
       </div>
-    </div>
+      <Link href="/auth/signin" className="btn btn-primary w-full h-11">
+        <Icon name="arrow-left" className="text-[16px]" />
+        Try again
+      </Link>
+    </AuthLayout>
   );
 }
 
