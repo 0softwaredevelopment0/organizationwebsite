@@ -1,5 +1,6 @@
 import GitHubProjectsClient from "./GitHubProjectsClient";
 import Link from "next/link";
+import Icon from "@/components/Icon";
 
 const langColors: Record<string, string> = {
   Java: "#b07219",
@@ -37,7 +38,7 @@ async function getRepos() {
         url: repo.html_url,
         language: repo.language || "N/A",
         stars: repo.stargazers_count || 0,
-        langColor: langColors[repo.language] || "#6a6a80",
+        langColor: langColors[repo.language] || "#8b949e",
       }));
   } catch {
     return null;
@@ -50,18 +51,10 @@ export default async function GitHubProjects() {
   return (
     <div>
       <GitHubProjectsClient repos={repos} />
-      <div className="text-center mt-10">
-        <Link
-          href="/projects"
-          className="inline-flex items-center gap-2 px-7 py-3 rounded-full font-semibold transition-all hover:scale-105"
-          style={{
-            background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-            color: "#fff",
-            boxShadow: "0 4px 15px rgba(0, 212, 255, 0.3)",
-          }}
-        >
-          <i className="fa-solid fa-arrow-right"></i>
-          View all projects
+      <div className="mt-6 sm:hidden">
+        <Link href="/projects" className="link-arrow">
+          All repositories
+          <Icon name="arrow-right" className="text-[15px]" />
         </Link>
       </div>
     </div>

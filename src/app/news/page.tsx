@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
@@ -20,67 +21,95 @@ export default async function NewsPage() {
   const newsList = await getNews();
 
   return (
-    <div className="px-6 py-16">
-      <div className="mx-auto" style={{ maxWidth: "1100px" }}>
-        <h1 className="text-4xl md:text-5xl font-extrabold mb-4 flex items-center gap-3">
-          <span
-            className="inline-flex items-center justify-center w-14 h-14 rounded-2xl border text-xl"
-            style={{
-              background: "linear-gradient(135deg, rgba(0, 212, 255, 0.1), rgba(124, 58, 237, 0.1))",
-              borderColor: "var(--border-color)",
-              color: "var(--accent-cyan)",
-            }}
-          >
-            <i className="fa-solid fa-newspaper"></i>
-          </span>
-          News
-        </h1>
-        <p className="text-base mb-12" style={{ color: "var(--text-secondary)", maxWidth: "600px" }}>
-          Latest project updates, announcements and news — synced with Discord
-        </p>
+    <div>
+      <section className="blueprint border-b" style={{ borderColor: "var(--line)" }}>
+        <div className="wrap py-14 md:py-20">
+          <p className="eyebrow">News</p>
+          <h1 className="font-display font-bold tracking-[-0.035em] leading-[0.95] mt-5 text-[clamp(2.5rem,6vw,4.25rem)]">
+            News
+          </h1>
+          <p className="lede mt-4">
+            Release notes, project updates and announcements — mirrored from the Discord server.
+          </p>
+        </div>
+      </section>
 
+      <section className="wrap py-6 pb-24">
         {newsList.length === 0 ? (
-          <div className="text-center py-20" style={{ color: "var(--text-muted)" }}>
-            <i className="fa-solid fa-newspaper text-5xl mb-4 opacity-30"></i>
-            <p className="text-lg">No news yet</p>
-            <p className="text-sm mt-2">Follow the Discord server — news will appear here</p>
+          <div className="panel px-6 sm:px-8 py-10">
+            <p className="eyebrow">Empty</p>
+            <h2 className="font-display text-2xl font-semibold mt-3">Nothing published yet.</h2>
+            <p className="lede mt-2 text-[15px]">
+              Updates appear here as soon as they are posted. Follow the Discord server to hear about
+              them first.
+            </p>
+            <a
+              href="https://dsc.gg/softwaredev"
+              target="_blank"
+              rel="noopener"
+              className="link-arrow mt-5"
+            >
+              <Icon name="discord" className="text-[15px]" />
+              Join the Discord
+              <Icon name="external-link" className="text-[12px]" />
+            </a>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="border-t" style={{ borderColor: "var(--line-strong)" }}>
             {newsList.map((news) => (
               <Link
                 key={news.id}
                 href={`/news/${news.slug}`}
-                className="card p-6 group"
+                className="row-link group grid gap-4 md:grid-cols-[190px_minmax(0,1fr)_28px] md:gap-8 px-2 sm:px-3 py-7 border-b"
+                style={{ borderColor: "var(--line)" }}
               >
-                <div className="flex items-start justify-between mb-3">
-                  <div className="flex items-center gap-2 text-xs" style={{ color: "var(--text-muted)" }}>
+                {/* Meta */}
+                <div className="flex md:flex-col gap-x-4 gap-y-2 items-center md:items-start mono text-[11px] uppercase tracking-[0.1em]" style={{ color: "var(--text-muted)" }}>
+                  <time dateTime={new Date(news.createdAt).toISOString()}>
+                    {new Date(news.createdAt).toLocaleDateString("en-US", {
+                      year: "numeric",
+                      month: "short",
+                      day: "2-digit",
+                    })}
+                  </time>
+                  <span className="inline-flex items-center gap-1.5 normal-case tracking-normal">
                     {news.author.image && (
-                      <img src={news.author.image} alt="" className="w-5 h-5 rounded-full" />
+                      <img src={news.author.image} alt="" className="w-[18px] h-[18px] rounded-[2px] object-cover" />
                     )}
-                    <span>{news.author.name || "Author"}</span>
-                    <span>·</span>
-                    <span>{new Date(news.createdAt).toLocaleDateString("en-US")}</span>
-                  </div>
+                    {news.author.name || "Author"}
+                  </span>
                   {news.syncedToDiscord && (
-                    <i className="fa-brands fa-discord text-xs" style={{ color: "#5865f2" }} title="Synced with Discord"></i>
+                    <span className="inline-flex items-center gap-1.5" title="Synced with Discord">
+                      <Icon name="discord" className="text-[12px]" />
+                      Discord
+                    </span>
                   )}
                 </div>
-                <h2 className="font-bold text-lg mb-2 group-hover:gradient-text transition-all">
-                  {news.title}
-                </h2>
-                <p className="text-sm line-clamp-3" style={{ color: "var(--text-secondary)" }}>
-                  {news.content.slice(0, 200)}
-                  {news.content.length > 200 ? "..." : ""}
-                </p>
-                <div className="mt-4 text-xs font-semibold" style={{ color: "var(--accent-cyan)" }}>
-                  Read more &rarr;
+
+                {/* Body */}
+                <div className="min-w-0">
+                  <h2 className="row-title font-display text-xl md:text-[1.6rem] font-semibold tracking-[-0.02em] leading-snug transition-colors">
+                    {news.title}
+                  </h2>
+                  <p className="mt-2 text-[15px] leading-relaxed line-clamp-3" style={{ color: "var(--text-secondary)" }}>
+                    {news.content.slice(0, 220)}
+                    {news.content.length > 220 ? "…" : ""}
+                  </p>
+                </div>
+
+                {/* Arrow */}
+                <div className="hidden md:flex items-start justify-end pt-1.5">
+                  <Icon
+                    name="arrow-right"
+                    className="text-[17px] transition-transform group-hover:translate-x-1"
+                    style={{ color: "var(--text-muted)" }}
+                  />
                 </div>
               </Link>
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
+import Icon from "@/components/Icon";
 
 // Sanitize <title> text so admin-authored characters like </title><script>
 // cannot break out of the tag in the document head.
@@ -32,44 +33,59 @@ export default async function NewsArticlePage({ params }: { params: Promise<{ sl
   if (!news) notFound();
 
   return (
-    <div className="px-6 py-16">
-      <div className="mx-auto" style={{ maxWidth: "800px" }}>
-        <Link
-          href="/news"
-          className="inline-flex items-center gap-2 text-sm font-semibold mb-8 transition-colors hover:gap-3"
-          style={{ color: "var(--accent-cyan)" }}
-        >
-          <i className="fa-solid fa-arrow-left"></i> Back to news
+    <div className="wrap py-12 md:py-16">
+      <div className="max-w-[780px] mx-auto">
+        <Link href="/news" className="link-arrow">
+          <Icon name="arrow-left" className="text-[14px]" />
+          All news
         </Link>
 
-        <article>
-          <div className="flex items-center gap-3 text-xs mb-6" style={{ color: "var(--text-muted)" }}>
+        <article className="mt-8">
+          <div
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mono text-[11px] uppercase tracking-[0.1em]"
+            style={{ color: "var(--text-muted)" }}
+          >
             {news.author.image && (
-              <img src={news.author.image} alt="" className="w-6 h-6 rounded-full" />
+              <img src={news.author.image} alt="" className="w-5 h-5 rounded-[2px] object-cover" />
             )}
-            <span>{news.author.name || "Author"}</span>
-            <span>·</span>
-            <time>{new Date(news.createdAt).toLocaleDateString("en-US", {
-              year: "numeric",
-              month: "long",
-              day: "numeric",
-            })}</time>
+            <span className="normal-case tracking-normal">{news.author.name || "Author"}</span>
+            <span aria-hidden="true">/</span>
+            <time dateTime={new Date(news.createdAt).toISOString()}>
+              {new Date(news.createdAt).toLocaleDateString("en-US", {
+                year: "numeric",
+                month: "long",
+                day: "numeric",
+              })}
+            </time>
             {news.syncedToDiscord && (
               <>
-                <span>·</span>
-                <i className="fa-brands fa-discord" style={{ color: "#5865f2" }} title="Synced with Discord"></i>
+                <span aria-hidden="true">/</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon name="discord" className="text-[12px]" />
+                  Synced with Discord
+                </span>
               </>
             )}
           </div>
 
-          <h1 className="text-3xl md:text-4xl font-extrabold mb-8">{news.title}</h1>
+          <h1 className="font-display font-bold tracking-[-0.03em] leading-[1.05] mt-5 text-[clamp(2rem,5vw,3.1rem)]">
+            {news.title}
+          </h1>
 
-          <div className="prose prose-invert max-w-none leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+          <hr className="rule my-8" />
+
+          <div className="doc">
             {news.content.split("\n").map((line, i) => (
-              <p key={i} className="mb-4">{line}</p>
+              <p key={i}>{line}</p>
             ))}
           </div>
         </article>
+
+        <hr className="rule mt-12 mb-8" />
+        <Link href="/news" className="link-arrow">
+          <Icon name="arrow-left" className="text-[14px]" />
+          Back to news
+        </Link>
       </div>
     </div>
   );

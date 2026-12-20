@@ -9,6 +9,7 @@ import {
   type WikiArticle,
   type WikiSection,
 } from "@/lib/wiki-types";
+import Icon from "@/components/Icon";
 
 interface AdminArticle extends WikiArticle {
   id: string;
@@ -341,7 +342,7 @@ export default function WikiManager() {
   if (loading && articles.length === 0 && sections.length === 0 && !loadError) {
     return (
       <div className="flex items-center justify-center py-16 text-sm" style={{ color: "var(--text-muted)" }}>
-        <i className="fa-solid fa-spinner fa-spin mr-2"></i>
+        <Icon name="spinner" className="mr-2 animate-spin" />
         Loading wiki...
       </div>
     );
@@ -350,14 +351,14 @@ export default function WikiManager() {
   if (loadError) {
     return (
       <div
-        className="p-6 rounded-2xl border text-center"
+        className="p-6 rounded-[4px] border text-center"
         style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
       >
         <p className="text-sm mb-4" style={{ color: "var(--text-muted)" }}>{loadError}</p>
         <button
           onClick={load}
-          className="px-5 py-2.5 rounded-full text-sm font-semibold transition-all hover:scale-105"
-          style={{ background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))", color: "#fff" }}
+          className="px-5 py-2.5 rounded-full text-sm font-semibold transition-all"
+          style={{ background: "var(--accent)", color: "var(--accent-contrast)" }}
         >
           Try again
         </button>
@@ -369,19 +370,19 @@ export default function WikiManager() {
     <div>
       {notice && (
         <div
-          className="mb-4 px-4 py-3 rounded-xl text-sm flex items-center gap-2"
-          style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.25)", color: "var(--accent-green)" }}
+          className="mb-4 px-4 py-3 rounded-[3px] text-sm flex items-center gap-2"
+          style={{ background: "var(--success-soft)", border: "1px solid var(--success)", color: "var(--accent-green)" }}
         >
-          <i className="fa-solid fa-circle-check"></i>
+          <Icon name="circle-check" />
           {notice}
         </div>
       )}
       {actionError && (
         <div
-          className="mb-4 px-4 py-3 rounded-xl text-sm flex items-center gap-2"
-          style={{ background: "rgba(236,72,153,0.08)", border: "1px solid rgba(236,72,153,0.25)", color: "var(--accent-pink)" }}
+          className="mb-4 px-4 py-3 rounded-[3px] text-sm flex items-center gap-2"
+          style={{ background: "var(--danger-soft)", border: "1px solid var(--danger)", color: "var(--accent-pink)" }}
         >
-          <i className="fa-solid fa-circle-exclamation"></i>
+          <Icon name="circle-exclamation" />
           {actionError}
         </div>
       )}
@@ -390,7 +391,7 @@ export default function WikiManager() {
         <form onSubmit={handleSave}>
           <div className="flex items-center justify-between gap-4 mb-6 flex-wrap">
             <h2 className="text-xl font-bold flex items-center gap-2">
-              <i className="fa-solid fa-book" style={{ color: "var(--accent-cyan)" }}></i>
+              <Icon name="book" style={{ color: "var(--accent-cyan)" }} />
               {draft.id ? "Edit Article" : "New Article"}
             </h2>
             <div className="flex items-center gap-2">
@@ -398,7 +399,7 @@ export default function WikiManager() {
                 type="button"
                 onClick={() => { setDraft(null); setFormError(""); }}
                 disabled={saving}
-                className="px-4 py-2 rounded-xl text-sm font-semibold border transition-all hover:scale-105 disabled:opacity-50"
+                className="px-4 py-2 rounded-[3px] text-sm font-semibold border transition-all disabled:opacity-50"
                 style={{ borderColor: "var(--border-color)", color: "var(--text-secondary)" }}
               >
                 Cancel
@@ -406,10 +407,10 @@ export default function WikiManager() {
               <button
                 type="submit"
                 disabled={saving}
-                className="flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold transition-all hover:scale-105 disabled:opacity-50"
-                style={{ background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))", color: "#fff" }}
+                className="flex items-center gap-2 px-5 py-2 rounded-[3px] text-sm font-semibold transition-all disabled:opacity-50"
+                style={{ background: "var(--accent)", color: "var(--accent-contrast)" }}
               >
-                {saving ? <i className="fa-solid fa-spinner fa-spin"></i> : <i className="fa-solid fa-floppy-disk"></i>}
+                {saving ? <Icon name="spinner" className="animate-spin" /> : <Icon name="floppy-disk" />}
                 {saving ? "Saving..." : "Save Article"}
               </button>
             </div>
@@ -417,17 +418,17 @@ export default function WikiManager() {
 
           {formError && (
             <div
-              className="mb-4 px-4 py-3 rounded-xl text-sm flex items-center gap-2"
-              style={{ background: "rgba(236,72,153,0.08)", border: "1px solid rgba(236,72,153,0.25)", color: "var(--accent-pink)" }}
+              className="mb-4 px-4 py-3 rounded-[3px] text-sm flex items-center gap-2"
+              style={{ background: "var(--danger-soft)", border: "1px solid var(--danger)", color: "var(--accent-pink)" }}
             >
-              <i className="fa-solid fa-circle-exclamation"></i>
+              <Icon name="circle-exclamation" />
               {formError}
             </div>
           )}
 
           {/* Metadata */}
           <div
-            className="p-5 rounded-2xl border mb-6 grid gap-4 md:grid-cols-2"
+            className="p-5 rounded-[4px] border mb-6 grid gap-4 md:grid-cols-2"
             style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
           >
             <div className="md:col-span-2">
@@ -442,7 +443,7 @@ export default function WikiManager() {
                       : prev
                   );
                 }}
-                className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                className="w-full px-4 py-2.5 rounded-[3px] border text-sm"
                 style={inputStyle}
                 placeholder="Article title"
                 required
@@ -455,7 +456,7 @@ export default function WikiManager() {
               <input
                 value={draft.slug}
                 onChange={(e) => updateDraft({ slug: e.target.value, slugTouched: true })}
-                className="w-full px-4 py-2.5 rounded-xl border text-sm font-mono"
+                className="w-full px-4 py-2.5 rounded-[3px] border text-sm font-mono"
                 style={inputStyle}
                 placeholder="article-slug"
                 maxLength={80}
@@ -470,7 +471,7 @@ export default function WikiManager() {
               <select
                 value={draft.section}
                 onChange={(e) => updateDraft({ section: e.target.value })}
-                className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                className="w-full px-4 py-2.5 rounded-[3px] border text-sm"
                 style={inputStyle}
               >
                 {sections.map((s) => (
@@ -486,15 +487,15 @@ export default function WikiManager() {
               <label className="block text-sm font-semibold mb-2">Icon (Font Awesome class)</label>
               <div className="flex items-center gap-2">
                 <span
-                  className="inline-flex items-center justify-center w-10 h-10 rounded-xl border flex-shrink-0"
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-[3px] border flex-shrink-0"
                   style={{ borderColor: "var(--border-color)", color: "var(--accent-cyan)", background: "var(--bg-primary)" }}
                 >
-                  <i className={draft.icon || "fa-solid fa-file-lines"}></i>
+                  <Icon name={draft.icon || "fa-solid fa-file-lines"} />
                 </span>
                 <input
                   value={draft.icon}
                   onChange={(e) => updateDraft({ icon: e.target.value })}
-                  className="flex-1 px-4 py-2.5 rounded-xl border text-sm font-mono"
+                  className="flex-1 px-4 py-2.5 rounded-[3px] border text-sm font-mono"
                   style={inputStyle}
                   placeholder="fa-solid fa-file-lines"
                   maxLength={100}
@@ -509,7 +510,7 @@ export default function WikiManager() {
                   type="date"
                   value={draft.updated}
                   onChange={(e) => updateDraft({ updated: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                  className="w-full px-4 py-2.5 rounded-[3px] border text-sm"
                   style={inputStyle}
                 />
               </div>
@@ -519,7 +520,7 @@ export default function WikiManager() {
                   type="number"
                   value={draft.order}
                   onChange={(e) => updateDraft({ order: Number(e.target.value) })}
-                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                  className="w-full px-4 py-2.5 rounded-[3px] border text-sm"
                   style={inputStyle}
                 />
               </div>
@@ -552,14 +553,14 @@ export default function WikiManager() {
               <textarea
                 value={draft.content}
                 onChange={(e) => updateDraft({ content: e.target.value })}
-                className="w-full px-4 py-3 rounded-2xl border text-sm font-mono min-h-[520px] leading-relaxed"
+                className="w-full px-4 py-3 rounded-[4px] border text-sm font-mono min-h-[520px] leading-relaxed"
                 style={inputStyle}
                 placeholder={"Write the article in Markdown...\n\n## Heading\n\nParagraph with **bold**, *italic* and `code`.\n\n- List item\n- Another item\n\n> Note or callout\n\n```\ncode block\n```"}
                 spellCheck={false}
                 maxLength={MAX_CONTENT_LENGTH}
               />
               <div
-                className="mt-3 p-4 rounded-xl border text-xs space-y-1.5"
+                className="mt-3 p-4 rounded-[3px] border text-xs space-y-1.5"
                 style={{ background: "var(--bg-card)", borderColor: "var(--border-color)", color: "var(--text-muted)" }}
               >
                 <p className="font-semibold mb-1" style={{ color: "var(--text-secondary)" }}>Markdown quick reference</p>
@@ -576,11 +577,11 @@ export default function WikiManager() {
                 Live Preview
               </h3>
               <div
-                className="p-6 rounded-2xl border max-h-[70vh] overflow-y-auto"
+                className="p-6 rounded-[4px] border max-h-[70vh] overflow-y-auto"
                 style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
               >
                 <div className="flex items-center gap-2 mb-2">
-                  <i className={draft.icon || "fa-solid fa-file-lines"} style={{ color: "var(--accent-cyan)" }}></i>
+                  <Icon name={draft.icon || "fa-solid fa-file-lines"} style={{ color: "var(--accent-cyan)" }} />
                   <span className="text-xs uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
                     {draft.section || "Section"}
                   </span>
@@ -612,33 +613,33 @@ export default function WikiManager() {
               <button
                 type="button"
                 onClick={() => { setShowSections((v) => !v); setSectionError(""); }}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-medium border transition-all hover:scale-105"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-medium border transition-all"
                 style={{
                   background: showSections ? "var(--bg-primary)" : "var(--bg-card)",
                   borderColor: "var(--border-color)",
                   color: "var(--text-secondary)",
                 }}
               >
-                <i className="fa-solid fa-layer-group"></i>
+                <Icon name="layer-group" />
                 Sections
               </button>
               <button
                 type="button"
                 onClick={load}
                 disabled={loading}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-medium border transition-all hover:scale-105 disabled:opacity-50"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-medium border transition-all disabled:opacity-50"
                 style={{ background: "var(--bg-card)", borderColor: "var(--border-color)", color: "var(--text-muted)" }}
               >
-                <i className={`fa-solid ${loading ? "fa-spinner fa-spin" : "fa-rotate"}`}></i>
+                <Icon name={loading ? "spinner" : "rotate"} className={loading ? "animate-spin" : undefined} />
                 Refresh
               </button>
               <button
                 type="button"
                 onClick={openNewArticle}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all hover:scale-105"
-                style={{ background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))", color: "#fff" }}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all"
+                style={{ background: "var(--accent)", color: "var(--accent-contrast)" }}
               >
-                <i className="fa-solid fa-plus"></i>
+                <Icon name="plus" />
                 New Article
               </button>
             </div>
@@ -646,20 +647,20 @@ export default function WikiManager() {
 
           {showSections && (
             <div
-              className="p-5 rounded-2xl border mb-8"
+              className="p-5 rounded-[4px] border mb-8"
               style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
             >
               <h3 className="font-semibold mb-4 flex items-center gap-2">
-                <i className="fa-solid fa-layer-group" style={{ color: "var(--accent-cyan)" }}></i>
+                <Icon name="layer-group" style={{ color: "var(--accent-cyan)" }} />
                 Sections
               </h3>
 
               {sectionError && (
                 <div
-                  className="mb-4 px-4 py-3 rounded-xl text-sm flex items-center gap-2"
-                  style={{ background: "rgba(236,72,153,0.08)", border: "1px solid rgba(236,72,153,0.25)", color: "var(--accent-pink)" }}
+                  className="mb-4 px-4 py-3 rounded-[3px] text-sm flex items-center gap-2"
+                  style={{ background: "var(--danger-soft)", border: "1px solid var(--danger)", color: "var(--accent-pink)" }}
                 >
-                  <i className="fa-solid fa-circle-exclamation"></i>
+                  <Icon name="circle-exclamation" />
                   {sectionError}
                 </div>
               )}
@@ -670,7 +671,7 @@ export default function WikiManager() {
                   <input
                     value={sectionDraft.name}
                     onChange={(e) => setSectionDraft({ ...sectionDraft, name: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border text-sm"
+                    className="w-full px-3 py-2 rounded-[3px] border text-sm"
                     style={inputStyle}
                     placeholder="Section name"
                     required
@@ -682,7 +683,7 @@ export default function WikiManager() {
                   <input
                     value={sectionDraft.icon}
                     onChange={(e) => setSectionDraft({ ...sectionDraft, icon: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border text-sm font-mono"
+                    className="w-full px-3 py-2 rounded-[3px] border text-sm font-mono"
                     style={inputStyle}
                     placeholder="fa-solid fa-folder"
                     maxLength={100}
@@ -693,7 +694,7 @@ export default function WikiManager() {
                   <input
                     value={sectionDraft.description}
                     onChange={(e) => setSectionDraft({ ...sectionDraft, description: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border text-sm"
+                    className="w-full px-3 py-2 rounded-[3px] border text-sm"
                     style={inputStyle}
                     placeholder="Short description"
                     maxLength={500}
@@ -705,7 +706,7 @@ export default function WikiManager() {
                     type="number"
                     value={sectionDraft.order}
                     onChange={(e) => setSectionDraft({ ...sectionDraft, order: e.target.value })}
-                    className="w-full px-2 py-2 rounded-xl border text-sm"
+                    className="w-full px-2 py-2 rounded-[3px] border text-sm"
                     style={inputStyle}
                   />
                 </div>
@@ -714,15 +715,15 @@ export default function WikiManager() {
                     type="submit"
                     disabled={sectionSaving}
                     title={sectionDraft.id ? "Save section" : "Add section"}
-                    className="w-full h-[38px] rounded-xl text-sm font-semibold transition-all hover:scale-105 disabled:opacity-50"
-                    style={{ background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))", color: "#fff" }}
+                    className="w-full h-[38px] rounded-[3px] text-sm font-semibold transition-all disabled:opacity-50"
+                    style={{ background: "var(--accent)", color: "var(--accent-contrast)" }}
                   >
                     {sectionSaving ? (
-                      <i className="fa-solid fa-spinner fa-spin"></i>
+                      <Icon name="spinner" className="animate-spin" />
                     ) : sectionDraft.id ? (
-                      <i className="fa-solid fa-check"></i>
+                      <Icon name="check" />
                     ) : (
-                      <i className="fa-solid fa-plus"></i>
+                      <Icon name="plus" />
                     )}
                   </button>
                 </div>
@@ -746,15 +747,15 @@ export default function WikiManager() {
                   return (
                     <div
                       key={section.id}
-                      className="flex items-center justify-between gap-3 p-3 rounded-xl border"
+                      className="flex items-center justify-between gap-3 p-3 rounded-[3px] border"
                       style={{ background: "var(--bg-primary)", borderColor: "var(--border-color)" }}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span
-                          className="inline-flex items-center justify-center w-9 h-9 rounded-xl flex-shrink-0"
+                          className="inline-flex items-center justify-center w-9 h-9 rounded-[3px] flex-shrink-0"
                           style={{ background: "var(--bg-card)", color: "var(--accent-purple)" }}
                         >
-                          <i className={section.icon}></i>
+                          <Icon name={section.icon} />
                         </span>
                         <div className="min-w-0">
                           <p className="text-sm font-semibold truncate">{section.name}</p>
@@ -777,19 +778,19 @@ export default function WikiManager() {
                             setSectionError("");
                           }}
                           title="Edit section"
-                          className="w-8 h-8 rounded-lg border text-xs transition-all hover:scale-105"
+                          className="w-8 h-8 rounded-[3px] border text-xs transition-all"
                           style={iconButtonStyle}
                         >
-                          <i className="fa-solid fa-pen"></i>
+                          <Icon name="pen" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteSection(section)}
                           title="Delete section"
-                          className="w-8 h-8 rounded-lg border text-xs transition-all hover:scale-105"
-                          style={{ ...iconButtonStyle, color: "var(--accent-pink)", borderColor: "rgba(236,72,153,0.3)" }}
+                          className="w-8 h-8 rounded-[3px] border text-xs transition-all"
+                          style={{ ...iconButtonStyle, color: "var(--accent-pink)", borderColor: "var(--danger)" }}
                         >
-                          <i className="fa-solid fa-trash"></i>
+                          <Icon name="trash" />
                         </button>
                       </div>
                     </div>
@@ -806,14 +807,14 @@ export default function WikiManager() {
 
           {articles.length === 0 ? (
             <div
-              className="p-10 rounded-2xl border text-center"
+              className="p-10 rounded-[4px] border text-center"
               style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
             >
               <div
                 className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl"
-                style={{ background: "rgba(0,212,255,0.1)", color: "var(--accent-cyan)" }}
+                style={{ background: "var(--accent-soft)", color: "var(--accent-cyan)" }}
               >
-                <i className="fa-solid fa-book"></i>
+                <Icon name="book" />
               </div>
               <p style={{ color: "var(--text-muted)" }}>No wiki articles yet</p>
               <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
@@ -827,7 +828,7 @@ export default function WikiManager() {
                 return (
                   <div key={section.id}>
                     <div className="flex items-center gap-2 mb-3">
-                      <i className={section.icon} style={{ color: "var(--accent-purple)" }}></i>
+                      <Icon name={section.icon} style={{ color: "var(--accent-purple)" }} />
                       <h3 className="font-bold">{section.name}</h3>
                       <span className="text-xs" style={{ color: "var(--text-muted)" }}>
                         ({items.length})
@@ -837,15 +838,15 @@ export default function WikiManager() {
                       {items.map((article) => (
                         <div
                           key={article.id}
-                          className="flex items-center justify-between gap-4 p-4 rounded-2xl border"
+                          className="flex items-center justify-between gap-4 p-4 rounded-[4px] border"
                           style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
                         >
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             <span
-                              className="inline-flex items-center justify-center w-10 h-10 rounded-xl flex-shrink-0"
+                              className="inline-flex items-center justify-center w-10 h-10 rounded-[3px] flex-shrink-0"
                               style={{ background: "var(--bg-primary)", color: "var(--accent-cyan)" }}
                             >
-                              <i className={article.icon}></i>
+                              <Icon name={article.icon} />
                             </span>
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
@@ -871,39 +872,39 @@ export default function WikiManager() {
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 title="Open public page"
-                                className="w-8 h-8 inline-flex items-center justify-center rounded-lg border text-xs transition-all hover:scale-105"
+                                className="w-8 h-8 inline-flex items-center justify-center rounded-[3px] border text-xs transition-all"
                                 style={iconButtonStyle}
                               >
-                                <i className="fa-solid fa-arrow-up-right-from-square"></i>
+                                <Icon name="arrow-up-right-from-square" />
                               </a>
                             )}
                             <button
                               type="button"
                               onClick={() => handleTogglePublish(article)}
                               title={article.published ? "Unpublish" : "Publish"}
-                              className="w-8 h-8 rounded-lg border text-xs transition-all hover:scale-105"
+                              className="w-8 h-8 rounded-[3px] border text-xs transition-all"
                               style={iconButtonStyle}
                             >
-                              <i className={`fa-solid ${article.published ? "fa-eye-slash" : "fa-eye"}`}></i>
+                              <Icon name={article.published ? "fa-eye-slash" : "fa-eye"} />
                             </button>
                             <button
                               type="button"
                               onClick={() => openArticle(article)}
                               title="Edit article"
-                              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all hover:scale-105"
-                              style={{ ...iconButtonStyle, color: "var(--accent-cyan)", borderColor: "rgba(0,212,255,0.25)" }}
+                              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all"
+                              style={{ ...iconButtonStyle, color: "var(--accent-cyan)", borderColor: "var(--accent)" }}
                             >
-                              <i className="fa-solid fa-pen"></i>
+                              <Icon name="pen" />
                               Edit
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteArticle(article)}
                               title="Delete article"
-                              className="w-8 h-8 rounded-lg border text-xs transition-all hover:scale-105"
-                              style={{ ...iconButtonStyle, color: "var(--accent-pink)", borderColor: "rgba(236,72,153,0.3)" }}
+                              className="w-8 h-8 rounded-[3px] border text-xs transition-all"
+                              style={{ ...iconButtonStyle, color: "var(--accent-pink)", borderColor: "var(--danger)" }}
                             >
-                              <i className="fa-solid fa-trash"></i>
+                              <Icon name="trash" />
                             </button>
                           </div>
                         </div>

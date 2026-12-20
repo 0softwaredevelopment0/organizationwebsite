@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import WikiManager from "./WikiManager";
 import { DEFAULT_LICENSE_LABEL, DEFAULT_LICENSE_URL } from "@/lib/license";
+import Icon from "@/components/Icon";
 
 interface Author {
   name: string | null;
@@ -121,13 +122,13 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
               className="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-medium transition-all"
               style={{
                 background: activeTab === tab.key
-                  ? "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))"
+                  ? "var(--accent)"
                   : "var(--bg-card)",
-                color: activeTab === tab.key ? "#fff" : "var(--text-secondary)",
+                color: activeTab === tab.key ? "var(--accent-contrast)" : "var(--text-secondary)",
                 border: activeTab === tab.key ? "none" : "1px solid var(--border-color)",
               }}
             >
-              <i className={`fa-solid ${tab.icon}`}></i>
+              <Icon name={tab.icon} />
               {tab.label}
             </button>
           ))}
@@ -140,13 +141,13 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
               <h2 className="text-xl font-bold">Manage News</h2>
               <button
                 onClick={() => { setShowForm(!showForm); setEditing(null); }}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all hover:scale-105"
+                className="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all"
                 style={{
-                  background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                  color: "#fff",
+                  background: "var(--accent)",
+                  color: "var(--accent-contrast)",
                 }}
               >
-                <i className={`fa-solid ${showForm ? "fa-times" : "fa-plus"}`}></i>
+                <Icon name={showForm ? "fa-times" : "fa-plus"} />
                 {showForm ? "Cancel" : "New Article"}
               </button>
             </div>
@@ -155,7 +156,7 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
             {showForm && (
               <form
                 onSubmit={handleCreate}
-                className="p-6 rounded-2xl border mb-8"
+                className="p-6 rounded-[4px] border mb-8"
                 style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
               >
                 <div className="mb-4">
@@ -163,7 +164,7 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
                   <input
                     value={form.title}
                     onChange={(e) => setForm({ ...form, title: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl border text-sm"
+                    className="w-full px-4 py-3 rounded-[3px] border text-sm"
                     style={{
                       background: "var(--bg-primary)",
                       borderColor: "var(--border-color)",
@@ -178,7 +179,7 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
                   <textarea
                     value={form.content}
                     onChange={(e) => setForm({ ...form, content: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl border text-sm min-h-[150px]"
+                    className="w-full px-4 py-3 rounded-[3px] border text-sm min-h-[150px]"
                     style={{
                       background: "var(--bg-primary)",
                       borderColor: "var(--border-color)",
@@ -201,8 +202,8 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
                   type="submit"
                   className="px-6 py-3 rounded-full text-sm font-semibold"
                   style={{
-                    background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                    color: "#fff",
+                    background: "var(--accent)",
+                    color: "var(--accent-contrast)",
                   }}
                 >
                   Create
@@ -215,7 +216,7 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
               {news.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between p-5 rounded-2xl border"
+                  className="flex items-center justify-between p-5 rounded-[4px] border"
                   style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
                 >
                   <div className="flex-1 min-w-0">
@@ -230,7 +231,7 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
                         </span>
                       )}
                       {item.syncedToDiscord && (
-                        <i className="fa-brands fa-discord text-xs" style={{ color: "#5865f2" }}></i>
+                        <Icon name="discord" className="text-xs" style={{ color: "var(--accent)" }} />
                       )}
                     </div>
                     <p className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
@@ -240,18 +241,18 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
                   <div className="flex items-center gap-2 ml-4">
                     <button
                       onClick={() => handleTogglePublish(item)}
-                      className="px-4 py-1.5 rounded-full text-xs font-medium border transition-all hover:scale-105"
+                      className="px-4 py-1.5 rounded-full text-xs font-medium border transition-all"
                       style={{ borderColor: "var(--border-color)" }}
                       title={item.published ? "Unpublish" : "Publish"}
                     >
-                      <i className={`fa-solid ${item.published ? "fa-eye-slash" : "fa-eye"}`}></i>
+                      <Icon name={item.published ? "fa-eye-slash" : "fa-eye"} />
                     </button>
                     <button
                       onClick={() => handleDelete(item.id)}
-                      className="px-4 py-1.5 rounded-full text-xs font-medium border transition-all hover:scale-105"
-                      style={{ borderColor: "rgba(236, 72, 153, 0.3)", color: "var(--accent-pink)" }}
+                      className="px-4 py-1.5 rounded-full text-xs font-medium border transition-all"
+                      style={{ borderColor: "var(--danger)", color: "var(--accent-pink)" }}
                     >
-                      <i className="fa-solid fa-trash"></i>
+                      <Icon name="trash" />
                     </button>
                   </div>
                 </div>
@@ -276,13 +277,13 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
               <h2 className="text-xl font-bold">Discord Management</h2>
               <Link
                 href="/chat"
-                className="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all hover:scale-105"
+                className="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all"
                 style={{
-                  background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                  color: "#fff",
+                  background: "var(--accent)",
+                  color: "var(--accent-contrast)",
                 }}
               >
-                <i className="fa-solid fa-comment"></i>
+                <Icon name="comment" />
                 Open Chat
               </Link>
             </div>
@@ -302,7 +303,7 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
               {initialDiscordMessages.map((msg) => (
                 <div
                   key={msg.id}
-                  className="p-4 rounded-xl border"
+                  className="p-4 rounded-[3px] border"
                   style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
                 >
                   <p className="text-sm mb-2">{msg.content.slice(0, 200)}</p>
@@ -398,11 +399,11 @@ function LicenseConfig() {
 
   return (
     <div
-      className="p-6 rounded-2xl border"
+      className="p-6 rounded-[4px] border"
       style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
     >
       <h3 className="font-semibold mb-1 flex items-center gap-2">
-        <i className="fa-solid fa-scale-balanced" style={{ color: "var(--accent-cyan)" }}></i>
+        <Icon name="scale-balanced" style={{ color: "var(--accent-cyan)" }} />
         Footer License
       </h3>
       <p className="text-sm mb-4" style={{ color: "var(--text-secondary)" }}>
@@ -416,7 +417,7 @@ function LicenseConfig() {
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder={DEFAULT_LICENSE_LABEL}
-            className="w-full px-3 py-2 rounded-xl border text-sm"
+            className="w-full px-3 py-2 rounded-[3px] border text-sm"
             style={{ background: "var(--bg-primary)", borderColor: "var(--border-color)", color: "var(--text-primary)" }}
             disabled={loading || saving}
             maxLength={80}
@@ -428,7 +429,7 @@ function LicenseConfig() {
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder={DEFAULT_LICENSE_URL}
-            className="w-full px-3 py-2 rounded-xl border text-sm font-mono"
+            className="w-full px-3 py-2 rounded-[3px] border text-sm font-mono"
             style={{ background: "var(--bg-primary)", borderColor: "var(--border-color)", color: "var(--text-primary)" }}
             disabled={loading || saving}
           />
@@ -439,17 +440,17 @@ function LicenseConfig() {
         <button
           onClick={handleSave}
           disabled={loading || saving}
-          className="px-5 py-2.5 rounded-xl text-sm font-semibold transition-all hover:scale-105 disabled:opacity-50"
-          style={{ background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))", color: "#fff" }}
+          className="px-5 py-2.5 rounded-[3px] text-sm font-semibold transition-all disabled:opacity-50"
+          style={{ background: "var(--accent)", color: "var(--accent-contrast)" }}
         >
           {saving ? (
-            <i className="fa-solid fa-spinner fa-spin"></i>
+            <Icon name="spinner" className="animate-spin" />
           ) : status === "saved" ? (
-            <i className="fa-solid fa-check"></i>
+            <Icon name="check" />
           ) : status === "error" ? (
-            <i className="fa-solid fa-xmark"></i>
+            <Icon name="xmark" />
           ) : (
-            <i className="fa-solid fa-floppy-disk"></i>
+            <Icon name="floppy-disk" />
           )}
           <span className="ml-2">{saving ? "Saving..." : status === "saved" ? "Saved" : "Save"}</span>
         </button>
@@ -499,16 +500,16 @@ function ChatLockdownPanel() {
 
   return (
     <div
-      className="p-6 rounded-2xl border mb-6"
+      className="p-6 rounded-[4px] border mb-6"
       style={{
         background: "var(--bg-card)",
-        borderColor: lockedDown ? "rgba(239,68,68,0.35)" : "var(--border-color)",
+        borderColor: lockedDown ? "var(--danger)" : "var(--border-color)",
       }}
     >
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h3 className="font-semibold mb-1 flex items-center gap-2">
-            <i className="fa-solid fa-lock" style={{ color: lockedDown ? "var(--accent-pink)" : "var(--accent-cyan)" }}></i>
+            <Icon name="lock" style={{ color: lockedDown ? "var(--accent-pink)" : "var(--accent-cyan)" }} />
             Chat Lockdown
           </h3>
           <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
@@ -520,13 +521,13 @@ function ChatLockdownPanel() {
         <span
           className="px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5"
           style={{
-            background: lockedDown ? "rgba(239,68,68,0.12)" : "rgba(16,185,129,0.12)",
+            background: lockedDown ? "var(--danger-soft)" : "var(--success-soft)",
             color: lockedDown ? "var(--accent-pink)" : "var(--accent-green)",
             border: "1px solid",
-            borderColor: lockedDown ? "rgba(239,68,68,0.25)" : "rgba(16,185,129,0.25)",
+            borderColor: lockedDown ? "var(--danger)" : "var(--success)",
           }}
         >
-          <i className={`fa-solid ${lockedDown ? "fa-lock" : "fa-lock-open"}`}></i>
+          <Icon name={lockedDown ? "fa-lock" : "fa-lock-open"} />
           {loading ? "..." : lockedDown ? "LOCKED" : "OPEN"}
         </span>
       </div>
@@ -535,20 +536,20 @@ function ChatLockdownPanel() {
         <button
           onClick={toggleLockdown}
           disabled={loading || saving}
-          className="px-5 py-2.5 rounded-xl text-sm font-semibold transition-all hover:scale-105 disabled:opacity-50"
+          className="px-5 py-2.5 rounded-[3px] text-sm font-semibold transition-all disabled:opacity-50"
           style={{
             background: lockedDown
-              ? "linear-gradient(135deg, var(--accent-green), #059669)"
-              : "linear-gradient(135deg, var(--accent-pink), #ef4444)",
-            color: "#fff",
+              ? "var(--success)"
+              : "var(--danger)",
+            color: "var(--accent-contrast)",
           }}
         >
           {saving ? (
-            <i className="fa-solid fa-spinner fa-spin"></i>
+            <Icon name="spinner" className="animate-spin" />
           ) : lockedDown ? (
-            <i className="fa-solid fa-lock-open"></i>
+            <Icon name="lock-open" />
           ) : (
-            <i className="fa-solid fa-lock"></i>
+            <Icon name="lock" />
           )}
           <span className="ml-2">{lockedDown ? "Lift lockdown" : "Lock down chat"}</span>
         </button>
@@ -630,11 +631,11 @@ function DiscordWebhookConfig() {
 
   return (
     <div
-      className="p-6 rounded-2xl border mb-6"
+      className="p-6 rounded-[4px] border mb-6"
       style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
     >
       <h3 className="font-semibold mb-3 flex items-center gap-2">
-        <i className="fa-solid fa-link" style={{ color: "var(--accent-cyan)" }}></i>
+        <Icon name="link" style={{ color: "var(--accent-cyan)" }} />
         Discord Webhook URL
       </h3>
       <p className="text-sm mb-4" style={{ color: "var(--text-secondary)" }}>
@@ -646,7 +647,7 @@ function DiscordWebhookConfig() {
           value={webhookUrl}
           onChange={(e) => setWebhookUrl(e.target.value)}
           placeholder="https://discord.com/api/webhooks/..."
-          className="flex-1 px-4 py-2.5 rounded-xl border text-sm font-mono"
+          className="flex-1 px-4 py-2.5 rounded-[3px] border text-sm font-mono"
           style={{
             background: loading ? "var(--bg-primary)" : "var(--bg-primary)",
             borderColor: "var(--border-color)",
@@ -657,22 +658,22 @@ function DiscordWebhookConfig() {
         <button
           onClick={handleTest}
           disabled={saving || loading || testStatus === "testing"}
-          className="px-4 py-2.5 rounded-xl text-sm font-semibold border transition-all hover:scale-105 disabled:opacity-50"
+          className="px-4 py-2.5 rounded-[3px] text-sm font-semibold border transition-all disabled:opacity-50"
           style={{
             background: "var(--bg-primary)",
-            borderColor: testStatus === "valid" ? "rgba(16,185,129,0.4)" : testStatus === "invalid" ? "rgba(239,68,68,0.4)" : "var(--border-color)",
+            borderColor: testStatus === "valid" ? "var(--success)" : testStatus === "invalid" ? "var(--danger)" : "var(--border-color)",
             color: testStatus === "valid" ? "var(--accent-green)" : testStatus === "invalid" ? "var(--accent-pink)" : "var(--text-secondary)",
           }}
           title="Test this webhook against Discord before saving"
         >
           {testStatus === "testing" ? (
-            <i className="fa-solid fa-spinner fa-spin"></i>
+            <Icon name="spinner" className="animate-spin" />
           ) : testStatus === "valid" ? (
-            <i className="fa-solid fa-circle-check"></i>
+            <Icon name="circle-check" />
           ) : testStatus === "invalid" ? (
-            <i className="fa-solid fa-circle-xmark"></i>
+            <Icon name="circle-xmark" />
           ) : (
-            <i className="fa-solid fa-vial"></i>
+            <Icon name="vial" />
           )}
           <span className="ml-2 hidden sm:inline">
             {testStatus === "testing" ? "Testing" : testStatus === "valid" ? "Valid" : testStatus === "invalid" ? "Invalid" : "Test"}
@@ -681,18 +682,18 @@ function DiscordWebhookConfig() {
         <button
           onClick={handleSave}
           disabled={saving || loading}
-          className="px-5 py-2.5 rounded-xl text-sm font-semibold transition-all hover:scale-105 disabled:opacity-50"
+          className="px-5 py-2.5 rounded-[3px] text-sm font-semibold transition-all disabled:opacity-50"
           style={{
-            background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-            color: "#fff",
+            background: "var(--accent)",
+            color: "var(--accent-contrast)",
           }}
         >
           {saving ? (
-            <i className="fa-solid fa-spinner fa-spin"></i>
+            <Icon name="spinner" className="animate-spin" />
           ) : status === "saved" ? (
-            <i className="fa-solid fa-check"></i>
+            <Icon name="check" />
           ) : status === "error" ? (
-            <i className="fa-solid fa-xmark"></i>
+            <Icon name="xmark" />
           ) : (
             "Save"
           )}
@@ -739,11 +740,11 @@ function DiscordSendPanel() {
 
   return (
     <div
-      className="p-6 rounded-2xl border mb-6"
+      className="p-6 rounded-[4px] border mb-6"
       style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
     >
       <h3 className="font-semibold mb-3 flex items-center gap-2">
-        <i className="fa-solid fa-paper-plane" style={{ color: "var(--accent-cyan)" }}></i>
+        <Icon name="paper-plane" style={{ color: "var(--accent-cyan)" }} />
         Send Test Message
       </h3>
       <p className="text-sm mb-4" style={{ color: "var(--text-secondary)" }}>
@@ -754,7 +755,7 @@ function DiscordSendPanel() {
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           placeholder="Message text..."
-          className="flex-1 px-4 py-2.5 rounded-xl border text-sm"
+          className="flex-1 px-4 py-2.5 rounded-[3px] border text-sm"
           style={{
             background: "var(--bg-primary)",
             borderColor: "var(--border-color)",
@@ -765,20 +766,20 @@ function DiscordSendPanel() {
         <button
           type="submit"
           disabled={sending || !message.trim()}
-          className="px-5 py-2.5 rounded-xl text-sm font-semibold transition-all hover:scale-105 disabled:opacity-50"
+          className="px-5 py-2.5 rounded-[3px] text-sm font-semibold transition-all disabled:opacity-50"
           style={{
-            background: "linear-gradient(135deg, #5865f2, var(--accent-purple))",
-            color: "#fff",
+            background: "var(--accent)",
+            color: "var(--accent-contrast)",
           }}
         >
           {sending ? (
-            <i className="fa-solid fa-spinner fa-spin"></i>
+            <Icon name="spinner" className="animate-spin" />
           ) : status === "sent" ? (
-            <i className="fa-solid fa-check"></i>
+            <Icon name="check" />
           ) : status === "error" ? (
-            <i className="fa-solid fa-xmark"></i>
+            <Icon name="xmark" />
           ) : (
-            <i className="fa-solid fa-paper-plane"></i>
+            <Icon name="paper-plane" />
           )}
           <span className="ml-2">{sending ? "..." : status === "sent" ? "Ok" : status === "error" ? "Error" : "Test"}</span>
         </button>
@@ -840,16 +841,16 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
       <div>
         <h2 className="text-xl font-bold mb-6">User Management</h2>
         <div
-          className="p-6 rounded-2xl border text-center"
+          className="p-6 rounded-[4px] border text-center"
           style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
         >
           <p className="text-sm mb-4" style={{ color: "var(--text-muted)" }}>{error}</p>
           <button
             onClick={fetchUsers}
-            className="px-5 py-2.5 rounded-full text-sm font-semibold transition-all hover:scale-105"
+            className="px-5 py-2.5 rounded-full text-sm font-semibold transition-all"
             style={{
-              background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-              color: "#fff",
+              background: "var(--accent)",
+              color: "var(--accent-contrast)",
             }}
           >
             Try again
@@ -866,26 +867,26 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
         <button
           onClick={fetchUsers}
           disabled={loading}
-          className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition-all hover:scale-105"
+          className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition-all"
           style={{
             background: "var(--bg-card)",
             color: "var(--text-muted)",
             border: "1px solid var(--border-color)",
           }}
         >
-          <i className={`fa-solid ${loading ? "fa-spinner fa-spin" : "fa-rotate"}`}></i>
+          <Icon name={loading ? "spinner" : "rotate"} className={loading ? "animate-spin" : undefined} />
           Refresh
         </button>
       </div>
 
       {loading && users === null ? (
         <div className="flex items-center justify-center py-16 text-sm" style={{ color: "var(--text-muted)" }}>
-          <i className="fa-solid fa-spinner fa-spin mr-2"></i>
+          <Icon name="spinner" className="mr-2 animate-spin" />
           Loading users...
         </div>
       ) : users && users.length === 0 ? (
         <div
-          className="p-6 rounded-2xl border text-center"
+          className="p-6 rounded-[4px] border text-center"
           style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
         >
           <p style={{ color: "var(--text-muted)" }}>No users</p>
@@ -900,10 +901,10 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
             return (
               <div
                 key={user.id}
-                className="flex items-center justify-between p-4 rounded-2xl border transition-all"
+                className="flex items-center justify-between p-4 rounded-[4px] border transition-all"
                 style={{
-                  background: isSelf ? "rgba(0,212,255,0.03)" : isOwner ? "rgba(236,72,153,0.04)" : "var(--bg-card)",
-                  borderColor: isSelf ? "rgba(0,212,255,0.15)" : isOwner ? "rgba(236,72,153,0.2)" : "var(--border-color)",
+                  background: isSelf ? "var(--accent-soft)" : isOwner ? "var(--danger-soft)" : "var(--bg-card)",
+                  borderColor: isSelf ? "var(--accent-soft)" : isOwner ? "var(--danger)" : "var(--border-color)",
                 }}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -913,8 +914,8 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
                     style={{
                       background: user.image
                         ? "transparent"
-                        : "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                      color: "#fff",
+                        : "var(--accent)",
+                      color: "var(--accent-contrast)",
                     }}
                   >
                     {user.image ? (
@@ -933,7 +934,7 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
                         <span
                           className="text-[10px] px-1.5 py-0.5 rounded-full"
                           style={{
-                            background: "rgba(0,212,255,0.15)",
+                            background: "var(--accent-soft)",
                             color: "var(--accent-cyan)",
                           }}
                         >
@@ -953,16 +954,16 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
                     className="text-xs px-2.5 py-1 rounded-full font-medium flex-shrink-0"
                     style={{
                       background: isOwner
-                        ? "linear-gradient(135deg, rgba(236,72,153,0.2), rgba(239,68,68,0.15))"
+                        ? "var(--danger-soft)"
                         : isAdmin
-                        ? "linear-gradient(135deg, rgba(0,212,255,0.15), rgba(124,58,237,0.15))"
+                        ? "var(--accent-soft)"
                         : "var(--bg-primary)",
                       color: isOwner ? "var(--accent-pink)" : isAdmin ? "var(--accent-cyan)" : "var(--text-muted)",
-                      border: isOwner ? "1px solid rgba(236,72,153,0.3)" : isAdmin ? "1px solid rgba(0,212,255,0.2)" : "1px solid var(--border-color)",
+                      border: isOwner ? "1px solid var(--danger)" : isAdmin ? "1px solid var(--accent)" : "1px solid var(--border-color)",
                     }}
                   >
                     {isOwner ? (
-                      <><i className="fa-solid fa-crown mr-1"></i>Owner</>
+                      <><Icon name="crown" className="mr-1" />Owner</>
                     ) : isAdmin ? "Admin" : "User"}
                   </span>
                 </div>
@@ -979,7 +980,7 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
                       }}
                       title="Owner role cannot be changed"
                     >
-                      <i className="fa-solid fa-lock"></i>
+                      <Icon name="lock" />
                       Owner
                     </span>
                   ) : isSelf && isAdmin ? (
@@ -992,7 +993,7 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
                       }}
                       title="Cannot remove admin from yourself"
                     >
-                      <i className="fa-solid fa-lock"></i>
+                      <Icon name="lock" />
                       Cannot self-remove
                     </span>
                   ) : (
@@ -1001,27 +1002,27 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
                         handleRoleChange(user.id, isAdmin ? "user" : "admin")
                       }
                       disabled={changingId === user.id}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all hover:scale-105"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all"
                       style={{
                         background: isAdmin
-                          ? "rgba(236,72,153,0.08)"
-                          : "rgba(0,212,255,0.08)",
+                          ? "var(--danger-soft)"
+                          : "var(--accent-soft)",
                         color: isAdmin ? "var(--accent-pink)" : "var(--accent-cyan)",
                         border: isAdmin
-                          ? "1px solid rgba(236,72,153,0.2)"
-                          : "1px solid rgba(0,212,255,0.2)",
+                          ? "1px solid var(--danger)"
+                          : "1px solid var(--accent)",
                       }}
                     >
                       {changingId === user.id ? (
-                        <i className="fa-solid fa-spinner fa-spin"></i>
+                        <Icon name="spinner" className="animate-spin" />
                       ) : isAdmin ? (
                         <>
-                          <i className="fa-solid fa-shield-halved"></i>
+                          <Icon name="shield-halved" />
                           Remove admin
                         </>
                       ) : (
                         <>
-                          <i className="fa-solid fa-crown"></i>
+                          <Icon name="crown" />
                           Make admin
                         </>
                       )}
@@ -1131,14 +1132,14 @@ function GitHubLogs() {
         <button
           onClick={() => switchRepo(activeRepo)}
           disabled={loading}
-          className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition-all hover:scale-105"
+          className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition-all"
           style={{
-            background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-            color: "#fff",
+            background: "var(--accent)",
+            color: "var(--accent-contrast)",
             opacity: loading ? 0.7 : 1,
           }}
         >
-          <i className={`fa-solid ${loading ? "fa-spinner fa-spin" : "fa-rotate"}`}></i>
+          <Icon name={loading ? "spinner" : "rotate"} className={loading ? "animate-spin" : undefined} />
           {loading ? "Loading..." : "Refresh"}
         </button>
       </div>
@@ -1151,32 +1152,32 @@ function GitHubLogs() {
         >
           <button
             onClick={() => switchRepo(null)}
-            className="flex-shrink-0 px-4 py-2 rounded-full text-xs font-medium transition-all hover:scale-105"
+            className="flex-shrink-0 px-4 py-2 rounded-full text-xs font-medium transition-all"
             style={{
               background: activeRepo === null
-                ? "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))"
+                ? "var(--accent)"
                 : "var(--bg-card)",
-              color: activeRepo === null ? "#fff" : "var(--text-secondary)",
+              color: activeRepo === null ? "var(--accent-contrast)" : "var(--text-secondary)",
               border: activeRepo === null ? "none" : "1px solid var(--border-color)",
             }}
           >
-            <i className="fa-solid fa-layer-group mr-1.5"></i>
+            <Icon name="layer-group" className="mr-1.5" />
             All
           </button>
           {repos.map((r: any) => (
             <button
               key={r.fullName}
               onClick={() => switchRepo(r.fullName)}
-              className="flex-shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium transition-all hover:scale-105"
+              className="flex-shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium transition-all"
               style={{
                 background: activeRepo === r.fullName
-                  ? "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))"
+                  ? "var(--accent)"
                   : "var(--bg-card)",
-                color: activeRepo === r.fullName ? "#fff" : "var(--text-secondary)",
+                color: activeRepo === r.fullName ? "var(--accent-contrast)" : "var(--text-secondary)",
                 border: activeRepo === r.fullName ? "none" : "1px solid var(--border-color)",
               }}
             >
-              <i className="fa-solid fa-folder"></i>
+              <Icon name="folder" />
               {r.name}
             </button>
           ))}
@@ -1186,17 +1187,17 @@ function GitHubLogs() {
       {/* Error */}
       {error && (
         <div
-          className="p-5 rounded-2xl border mb-6 flex items-start gap-4"
+          className="p-5 rounded-[4px] border mb-6 flex items-start gap-4"
           style={{
-            background: "rgba(236,72,153,0.05)",
-            borderColor: "rgba(236,72,153,0.2)",
+            background: "var(--danger-soft)",
+            borderColor: "var(--danger)",
           }}
         >
           <div
             className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5"
-            style={{ background: "rgba(236,72,153,0.1)", color: "var(--accent-pink)" }}
+            style={{ background: "var(--danger-soft)", color: "var(--accent-pink)" }}
           >
-            <i className="fa-solid fa-triangle-exclamation"></i>
+            <Icon name="triangle-exclamation" />
           </div>
           <div>
             <p className="text-sm font-semibold mb-1" style={{ color: "var(--accent-pink)" }}>
@@ -1205,10 +1206,10 @@ function GitHubLogs() {
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{error}</p>
             <button
               onClick={() => switchRepo(activeRepo)}
-              className="mt-3 px-4 py-1.5 rounded-full text-xs font-medium transition-all hover:scale-105"
+              className="mt-3 px-4 py-1.5 rounded-full text-xs font-medium transition-all"
               style={{
-                background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                color: "#fff",
+                background: "var(--accent)",
+                color: "var(--accent-contrast)",
               }}
             >
               Try again
@@ -1220,7 +1221,7 @@ function GitHubLogs() {
       {/* Loading */}
       {loading && logs.length === 0 && (
         <div className="flex items-center justify-center py-16 gap-2 text-sm" style={{ color: "var(--text-muted)" }}>
-          <i className="fa-solid fa-spinner fa-spin"></i>
+          <Icon name="spinner" className="animate-spin" />
           Loading activity...
         </div>
       )}
@@ -1234,17 +1235,17 @@ function GitHubLogs() {
               href={log.url}
               target="_blank"
               rel="noopener"
-              className="flex items-start gap-4 p-4 rounded-xl border transition-all hover:-translate-y-0.5 hover:shadow-lg"
+              className="flex items-start gap-4 p-4 rounded-[3px] border transition-colors hover:border-[var(--line-strong)]"
               style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
             >
               {/* Event icon */}
               <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 text-sm"
+                className="w-10 h-10 rounded-[3px] flex items-center justify-center flex-shrink-0 text-sm"
                 style={{
                   background: log.type === "PushEvent"
-                    ? "rgba(16,185,129,0.12)"
+                    ? "var(--success-soft)"
                     : log.type === "IssuesEvent"
-                    ? "rgba(239,68,68,0.12)"
+                    ? "var(--danger-soft)"
                     : log.type === "ReleaseEvent"
                     ? "rgba(139,92,246,0.12)"
                     : log.type === "CreateEvent"
@@ -1261,7 +1262,7 @@ function GitHubLogs() {
                     : "var(--text-muted)",
                 }}
               >
-                <i className={`fa-solid ${repoIcons[log.type] || "fa-code"}`}></i>
+                <Icon name={repoIcons[log.type] || "fa-code"} />
               </div>
 
               <div className="flex-1 min-w-0">
@@ -1274,9 +1275,9 @@ function GitHubLogs() {
                     {log.commitCount > 1 && (
                       <span
                         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium mr-1.5"
-                        style={{ background: "rgba(16,185,129,0.1)", color: "var(--accent-green)" }}
+                        style={{ background: "var(--success-soft)", color: "var(--accent-green)" }}
                       >
-                        <i className="fa-solid fa-code-commit"></i>
+                        <Icon name="code-commit" />
                         {log.commitCount}
                       </span>
                     )}
@@ -1285,18 +1286,18 @@ function GitHubLogs() {
                 )}
                 <p className="text-xs mt-1.5 flex items-center gap-2" style={{ color: "var(--text-muted)" }}>
                   <span className="flex items-center gap-1">
-                    <i className="fa-solid fa-calendar"></i>
+                    <Icon name="calendar" />
                     {new Date(log.createdAt).toLocaleDateString("en-US")}
                   </span>
                   <span>·</span>
                   <span className="flex items-center gap-1">
-                    <i className="fa-solid fa-folder"></i>
+                    <Icon name="folder" />
                     {log.repo?.split("/")[1] || log.repo}
                   </span>
                 </p>
               </div>
 
-              <i className="fa-solid fa-arrow-up-right-from-square text-xs mt-2 flex-shrink-0" style={{ color: "var(--text-muted)" }}></i>
+              <Icon name="arrow-up-right-from-square" className="text-xs mt-2 flex-shrink-0" style={{ color: "var(--text-muted)" }} />
             </a>
           ))}
         </div>
@@ -1314,7 +1315,7 @@ function GitHubLogs() {
             <button
               onClick={loadMore}
               disabled={loadingMore}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-semibold transition-all hover:scale-105 disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-semibold transition-all disabled:opacity-50"
               style={{
                 background: "var(--bg-card)",
                 color: "var(--text-secondary)",
@@ -1322,9 +1323,9 @@ function GitHubLogs() {
               }}
             >
               {loadingMore ? (
-                <><i className="fa-solid fa-spinner fa-spin"></i> Loading...</>
+                <><Icon name="spinner" className="animate-spin" /> Loading...</>
               ) : (
-                <><i className="fa-solid fa-chevron-down"></i> Next page</>
+                <><Icon name="chevron-down" /> Next page</>
               )}
             </button>
           )}
@@ -1334,14 +1335,14 @@ function GitHubLogs() {
       {/* Empty state */}
       {!loading && !error && logs.length === 0 && !initialLoading && (
         <div
-          className="p-10 rounded-2xl border text-center"
+          className="p-10 rounded-[4px] border text-center"
           style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
         >
           <div
             className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl"
-            style={{ background: "rgba(0,212,255,0.1)", color: "var(--accent-cyan)" }}
+            style={{ background: "var(--accent-soft)", color: "var(--accent-cyan)" }}
           >
-            <i className="fa-solid fa-code-branch"></i>
+            <Icon name="code-branch" />
           </div>
           <p style={{ color: "var(--text-muted)" }}>No GitHub activity</p>
           <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>

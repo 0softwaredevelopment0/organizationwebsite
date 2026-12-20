@@ -1,5 +1,7 @@
 "use client";
 
+import Icon from "@/components/Icon";
+
 interface Repo {
   name: string;
   description: string;
@@ -12,63 +14,76 @@ interface Repo {
 export default function GitHubProjectsClient({ repos }: { repos: Repo[] | null }) {
   if (!repos) {
     return (
-      <div className="text-center py-10" style={{ color: "var(--text-muted)" }}>
-        <p className="mb-4"><i className="fa-solid fa-triangle-exclamation text-2xl" style={{ color: "var(--accent-orange)" }}></i></p>
-        <p className="mb-3">Failed to load projects</p>
+      <div className="panel px-6 py-10 flex flex-col items-start gap-3">
+        <p className="inline-flex items-center gap-2 text-sm" style={{ color: "var(--text-secondary)" }}>
+          <Icon name="alert-triangle" className="text-[16px]" style={{ color: "var(--warning)" }} />
+          Could not load repositories from GitHub right now.
+        </p>
         <a
           href="https://github.com/0softwaredevelopment0"
           target="_blank"
           rel="noopener"
-          className="inline-block font-semibold"
-          style={{ color: "var(--accent-cyan)" }}
+          className="link-arrow"
         >
-          View on GitHub &rarr;
+          View the organization on GitHub
+          <Icon name="external-link" className="text-[13px]" />
         </a>
       </div>
     );
   }
 
   if (!repos.length) {
-    return <p style={{ color: "var(--text-muted)" }}>No projects found</p>;
+    return (
+      <div className="panel px-6 py-10 text-sm" style={{ color: "var(--text-muted)" }}>
+        No repositories found yet.
+      </div>
+    );
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      {repos.map((repo) => (
+    <div className="panel overflow-hidden">
+      {repos.map((repo, idx) => (
         <a
           key={repo.name}
           href={repo.url}
           target="_blank"
           rel="noopener"
-          className="card p-7 block group"
+          className="row-link grid gap-x-6 gap-y-3 px-5 sm:px-6 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+          style={idx > 0 ? { borderTop: "1px solid var(--line)" } : undefined}
         >
-          <div className="flex items-start justify-between mb-4">
-            <div
-              className="w-10 h-10 rounded-lg flex items-center justify-center text-lg"
-              style={{
-                background: "linear-gradient(135deg, rgba(0, 212, 255, 0.1), rgba(124, 58, 237, 0.1))",
-                color: "var(--accent-cyan)",
-              }}
-            >
-              <i className="fa-solid fa-code-branch"></i>
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-2.5">
+              <span className="mono text-[11px] tabular-nums" style={{ color: "var(--text-muted)" }}>
+                {String(idx + 1).padStart(2, "0")}
+              </span>
+              <h3 className="row-title font-display text-[17px] font-semibold tracking-[-0.015em] truncate transition-colors">
+                {repo.name}
+              </h3>
             </div>
-            <span className="text-xs flex items-center gap-1" style={{ color: "var(--text-muted)" }}>
-              <i className="fa-solid fa-star" style={{ color: "var(--accent-orange)" }}></i>
-              {repo.stars}
-            </span>
+            <p
+              className="mt-1.5 pl-[26px] text-sm leading-relaxed line-clamp-2 max-w-[72ch]"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              {repo.description}
+            </p>
           </div>
-          <h3 className="font-bold mb-2 text-base">{repo.name}</h3>
-          <p className="text-sm mb-4 line-clamp-3" style={{ color: "var(--text-secondary)" }}>
-            {repo.description}
-          </p>
-          <div className="flex items-center justify-between">
-            <span className="text-xs flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
-              <span className="w-2.5 h-2.5 rounded-full" style={{ background: repo.langColor }}></span>
+
+          <div
+            className="flex items-center gap-5 pl-[26px] sm:pl-0 mono text-[11.5px] whitespace-nowrap"
+            style={{ color: "var(--text-muted)" }}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="inline-block w-2 h-2 rounded-full"
+                style={{ background: repo.langColor }}
+              />
               {repo.language}
             </span>
-            <span className="text-xs font-semibold group-hover:underline" style={{ color: "var(--accent-cyan)" }}>
-              Details &rarr;
+            <span className="inline-flex items-center gap-1.5" aria-label={`${repo.stars} stars`}>
+              <Icon name="star" className="text-[13px]" />
+              {repo.stars}
             </span>
+            <Icon name="arrow-right" className="text-[15px]" style={{ color: "var(--accent)" }} />
           </div>
         </a>
       ))}

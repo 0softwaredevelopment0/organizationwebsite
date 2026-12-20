@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { startRegistration } from "@simplewebauthn/browser";
 import StepUpDialog, { type SensitiveResult } from "./StepUpDialog";
+import Icon from "@/components/Icon";
 
 type SerializedPasskey = {
   id: string;
@@ -306,17 +307,15 @@ export default function AccountClient({
 
   const message = (kind: "error" | "notice", text: string) => (
     <div
-      className="text-xs p-3 rounded-xl mb-4"
+      className="text-xs p-3 rounded-[3px] mb-4"
       style={{
-        background: kind === "error" ? "rgba(236,72,153,0.1)" : "rgba(34,197,94,0.1)",
+        background: kind === "error" ? "var(--danger-soft)" : "var(--success-soft)",
         color: kind === "error" ? "var(--accent-pink)" : "var(--accent-green)",
         border:
-          kind === "error" ? "1px solid rgba(236,72,153,0.2)" : "1px solid rgba(34,197,94,0.2)",
+          kind === "error" ? "1px solid var(--danger)" : "1px solid var(--success)",
       }}
     >
-      <i
-        className={`fa-solid ${kind === "error" ? "fa-triangle-exclamation" : "fa-circle-check"} mr-2`}
-      ></i>
+      <Icon name={kind === "error" ? "fa-triangle-exclamation" : "fa-circle-check"} className="mr-2" />
       {text}
     </div>
   );
@@ -331,7 +330,7 @@ export default function AccountClient({
     <div className="min-h-screen px-6 py-16" style={{ background: "var(--bg-primary)" }}>
       <div className="mx-auto w-full" style={{ maxWidth: "820px" }}>
         <div
-          className="p-8 sm:p-10 rounded-3xl border mb-6"
+          className="p-8 sm:p-10 rounded-[4px] border mb-6"
           style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
         >
           <div className="flex items-center gap-4">
@@ -347,7 +346,7 @@ export default function AccountClient({
                 className="w-16 h-16 rounded-full flex items-center justify-center text-2xl"
                 style={{ background: "var(--code-bg)", color: "var(--accent-cyan)" }}
               >
-                <i className="fa-solid fa-user"></i>
+                <Icon name="user" />
               </div>
             )}
             <div className="min-w-0">
@@ -361,29 +360,29 @@ export default function AccountClient({
             <span
               className="ml-auto text-xs font-semibold px-3 py-1 rounded-full"
               style={{
-                background: "rgba(0,212,255,0.1)",
+                background: "var(--accent-soft)",
                 color: "var(--accent-cyan)",
-                border: "1px solid rgba(0,212,255,0.2)",
+                border: "1px solid var(--accent)",
               }}
             >
               {user.role}
             </span>
           </div>
           <p className="text-xs mt-4" style={{ color: "var(--text-muted)" }}>
-            <i className="fa-solid fa-shield-halved mr-2" style={{ color: "var(--accent-green)" }}></i>
+            <Icon name="shield-halved" className="mr-2" style={{ color: "var(--accent-green)" }} />
             Adding or removing a passkey, password or authenticator asks you to verify it&apos;s you.
             A successful verification lasts 15 minutes and stops if the account or network changes.
           </p>
         </div>
 
         <div
-          className="p-8 sm:p-10 rounded-3xl border"
+          className="p-8 sm:p-10 rounded-[4px] border"
           style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
         >
           <div className="flex items-start justify-between gap-4 flex-wrap mb-6">
             <div>
               <h2 className="text-lg font-bold flex items-center gap-2">
-                <i className="fa-solid fa-fingerprint" style={{ color: "var(--accent-cyan)" }}></i>
+                <Icon name="fingerprint" style={{ color: "var(--accent-cyan)" }} />
                 Passkeys
               </h2>
               <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
@@ -405,38 +404,38 @@ export default function AccountClient({
 
           {error && (
             <div
-              className="text-xs p-3 rounded-xl mb-4"
+              className="text-xs p-3 rounded-[3px] mb-4"
               style={{
-                background: "rgba(236,72,153,0.1)",
+                background: "var(--danger-soft)",
                 color: "var(--accent-pink)",
-                border: "1px solid rgba(236,72,153,0.2)",
+                border: "1px solid var(--danger)",
               }}
             >
-              <i className="fa-solid fa-triangle-exclamation mr-2"></i>
+              <Icon name="triangle-exclamation" className="mr-2" />
               {error}
             </div>
           )}
 
           {notice && (
             <div
-              className="text-xs p-3 rounded-xl mb-4"
+              className="text-xs p-3 rounded-[3px] mb-4"
               style={{
-                background: "rgba(34,197,94,0.1)",
+                background: "var(--success-soft)",
                 color: "var(--accent-green)",
-                border: "1px solid rgba(34,197,94,0.2)",
+                border: "1px solid var(--success)",
               }}
             >
-              <i className="fa-solid fa-circle-check mr-2"></i>
+              <Icon name="circle-check" className="mr-2" />
               {notice}
             </div>
           )}
 
           {passkeys.length === 0 ? (
             <div
-              className="text-sm p-4 rounded-xl mb-6"
+              className="text-sm p-4 rounded-[3px] mb-6"
               style={{ background: "var(--code-bg)", color: "var(--text-secondary)" }}
             >
-              <i className="fa-solid fa-key mr-2" style={{ color: "var(--text-muted)" }}></i>
+              <Icon name="key" className="mr-2" style={{ color: "var(--text-muted)" }} />
               No passkeys yet. Add one below to sign in without a provider.
             </div>
           ) : (
@@ -444,14 +443,14 @@ export default function AccountClient({
               {passkeys.map((passkey) => (
                 <li
                   key={passkey.id}
-                  className="flex items-center gap-4 p-4 rounded-2xl border"
+                  className="flex items-center gap-4 p-4 rounded-[4px] border"
                   style={{ borderColor: "var(--border-color)", background: "var(--code-bg)" }}
                 >
                   <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                    style={{ background: "rgba(0,212,255,0.1)", color: "var(--accent-cyan)" }}
+                    className="w-10 h-10 rounded-[3px] flex items-center justify-center shrink-0"
+                    style={{ background: "var(--accent-soft)", color: "var(--accent-cyan)" }}
                   >
-                    <i className="fa-solid fa-key"></i>
+                    <Icon name="key" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-sm truncate">{passkeyLabel(passkey)}</p>
@@ -465,7 +464,7 @@ export default function AccountClient({
                     className="text-xs font-semibold px-3 py-2 rounded-full transition-colors"
                     style={{
                       color: "var(--accent-pink)",
-                      border: "1px solid rgba(236,72,153,0.3)",
+                      border: "1px solid var(--danger)",
                     }}
                   >
                     Remove
@@ -485,7 +484,7 @@ export default function AccountClient({
               onChange={(event) => setName(event.target.value)}
               maxLength={60}
               placeholder="Passkey name (optional), e.g. Laptop"
-              className="flex-1 px-4 py-3 rounded-2xl border text-sm outline-none"
+              className="flex-1 px-4 py-3 rounded-[4px] border text-sm outline-none"
               style={{
                 background: "var(--code-bg)",
                 borderColor: "var(--border-color)",
@@ -494,23 +493,23 @@ export default function AccountClient({
             />
             <button
               onClick={requestAddPasskey}
-              className="px-6 py-3 rounded-2xl font-semibold text-sm transition-all hover:scale-[1.02] active:scale-95"
+              className="px-6 py-3 rounded-[4px] font-semibold text-sm transition-all"
               style={{
-                background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                color: "#fff",
+                background: "var(--accent)",
+                color: "var(--accent-contrast)",
               }}
             >
-              <i className="fa-solid fa-plus mr-2"></i>
+              <Icon name="plus" className="mr-2" />
               Add passkey
             </button>
           </div>
 
           {passkeys.length >= 10 && (
             <div
-              className="text-sm p-4 rounded-xl mb-4"
+              className="text-sm p-4 rounded-[3px] mb-4"
               style={{ background: "var(--code-bg)", color: "var(--text-secondary)" }}
             >
-              <i className="fa-solid fa-circle-info mr-2" style={{ color: "var(--accent-cyan)" }}></i>
+              <Icon name="circle-info" className="mr-2" style={{ color: "var(--accent-cyan)" }} />
               You have reached the limit of 10 passkeys. Remove one to add another.
             </div>
           )}
@@ -529,20 +528,20 @@ export default function AccountClient({
               className="text-xs font-semibold px-4 py-2 rounded-full"
               style={{ color: "var(--text-muted)", border: "1px solid var(--border-color)" }}
             >
-              <i className="fa-solid fa-right-from-bracket mr-2"></i>
+              <Icon name="right-from-bracket" className="mr-2" />
               Sign out
             </button>
           </div>
         </div>
 
         <div
-          className="p-8 sm:p-10 rounded-3xl border mt-6"
+          className="p-8 sm:p-10 rounded-[4px] border mt-6"
           style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
         >
           <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
             <div>
               <h2 className="text-lg font-bold flex items-center gap-2">
-                <i className="fa-solid fa-key" style={{ color: "var(--accent-cyan)" }}></i>
+                <Icon name="key" style={{ color: "var(--accent-cyan)" }} />
                 Sign-in password
               </h2>
               <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
@@ -567,10 +566,10 @@ export default function AccountClient({
 
           {passwords.length === 0 ? (
             <div
-              className="text-sm p-4 rounded-xl mb-5"
+              className="text-sm p-4 rounded-[3px] mb-5"
               style={{ background: "var(--code-bg)", color: "var(--text-secondary)" }}
             >
-              <i className="fa-solid fa-lock mr-2" style={{ color: "var(--text-muted)" }}></i>
+              <Icon name="lock" className="mr-2" style={{ color: "var(--text-muted)" }} />
               No sign-in password yet. Add one below to require it after OAuth sign-in.
             </div>
           ) : (
@@ -578,14 +577,14 @@ export default function AccountClient({
               {passwords.map((item) => (
                 <li
                   key={item.id}
-                  className="flex items-center gap-4 p-4 rounded-2xl border"
+                  className="flex items-center gap-4 p-4 rounded-[4px] border"
                   style={{ borderColor: "var(--border-color)", background: "var(--code-bg)" }}
                 >
                   <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                    style={{ background: "rgba(0,212,255,0.1)", color: "var(--accent-cyan)" }}
+                    className="w-10 h-10 rounded-[3px] flex items-center justify-center shrink-0"
+                    style={{ background: "var(--accent-soft)", color: "var(--accent-cyan)" }}
                   >
-                    <i className="fa-solid fa-key"></i>
+                    <Icon name="key" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-sm truncate">
@@ -602,7 +601,7 @@ export default function AccountClient({
                     className="text-xs font-semibold px-3 py-2 rounded-full transition-colors"
                     style={{
                       color: "var(--accent-pink)",
-                      border: "1px solid rgba(236,72,153,0.3)",
+                      border: "1px solid var(--danger)",
                     }}
                   >
                     Remove
@@ -620,7 +619,7 @@ export default function AccountClient({
                 onChange={(event) => setPwdLabel(event.target.value)}
                 maxLength={60}
                 placeholder="Label (optional), e.g. Personal"
-                className="sm:w-48 px-4 py-3 rounded-2xl border text-sm outline-none"
+                className="sm:w-48 px-4 py-3 rounded-[4px] border text-sm outline-none"
                 style={{
                   background: "var(--code-bg)",
                   borderColor: "var(--border-color)",
@@ -634,7 +633,7 @@ export default function AccountClient({
                 autoComplete="new-password"
                 maxLength={200}
                 placeholder="New sign-in password (8+ characters)"
-                className="flex-1 px-4 py-3 rounded-2xl border text-sm outline-none"
+                className="flex-1 px-4 py-3 rounded-[4px] border text-sm outline-none"
                 style={{
                   background: "var(--code-bg)",
                   borderColor: "var(--border-color)",
@@ -643,13 +642,13 @@ export default function AccountClient({
               />
               <button
                 type="submit"
-                className="px-6 py-3 rounded-2xl font-semibold text-sm transition-all hover:scale-[1.02] active:scale-95"
+                className="px-6 py-3 rounded-[4px] font-semibold text-sm transition-all"
                 style={{
-                  background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                  color: "#fff",
+                  background: "var(--accent)",
+                  color: "var(--accent-contrast)",
                 }}
               >
-                <i className="fa-solid fa-plus mr-2"></i>
+                <Icon name="plus" className="mr-2" />
                 Add
               </button>
             </form>
@@ -662,13 +661,13 @@ export default function AccountClient({
         </div>
 
         <div
-          className="p-8 sm:p-10 rounded-3xl border mt-6"
+          className="p-8 sm:p-10 rounded-[4px] border mt-6"
           style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
         >
           <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
             <div>
               <h2 className="text-lg font-bold flex items-center gap-2">
-                <i className="fa-solid fa-shield-halved" style={{ color: "var(--accent-cyan)" }}></i>
+                <Icon name="shield-halved" style={{ color: "var(--accent-cyan)" }} />
                 Two-factor authentication
               </h2>
               <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
@@ -680,10 +679,10 @@ export default function AccountClient({
             <span
               className="text-xs font-semibold px-3 py-1 rounded-full"
               style={{
-                background: totpEnabled ? "rgba(34,197,94,0.1)" : "var(--code-bg)",
+                background: totpEnabled ? "var(--success-soft)" : "var(--code-bg)",
                 color: totpEnabled ? "var(--accent-green)" : "var(--text-muted)",
                 border: totpEnabled
-                  ? "1px solid rgba(34,197,94,0.2)"
+                  ? "1px solid var(--success)"
                   : "1px solid var(--border-color)",
               }}
             >
@@ -705,8 +704,8 @@ export default function AccountClient({
                 <button
                   type="button"
                   onClick={requestDisableTotp}
-                  className="px-6 py-3 rounded-2xl font-semibold text-sm"
-                  style={{ color: "var(--accent-pink)", border: "1px solid rgba(236,72,153,0.3)" }}
+                  className="px-6 py-3 rounded-[4px] font-semibold text-sm"
+                  style={{ color: "var(--accent-pink)", border: "1px solid var(--danger)" }}
                 >
                   Disable 2FA
                 </button>
@@ -723,7 +722,7 @@ export default function AccountClient({
                   alt="QR code for the authenticator app"
                   width={200}
                   height={200}
-                  className="rounded-xl border shrink-0"
+                  className="rounded-[3px] border shrink-0"
                   style={{ borderColor: "var(--border-color)", background: "#fff" }}
                 />
                 <div className="min-w-0 flex-1">
@@ -731,7 +730,7 @@ export default function AccountClient({
                     Can&apos;t scan? Enter this secret manually:
                   </p>
                   <code
-                    className="block text-xs px-3 py-2 rounded-lg break-all select-all mb-4"
+                    className="block text-xs px-3 py-2 rounded-[3px] break-all select-all mb-4"
                     style={{ background: "var(--code-bg)", color: "var(--text-primary)" }}
                   >
                     {totpSetup.secret}
@@ -745,7 +744,7 @@ export default function AccountClient({
                       value={totpCode}
                       onChange={(event) => setTotpCode(event.target.value)}
                       placeholder="6-digit code"
-                      className="w-full px-4 py-3 rounded-2xl border text-sm outline-none"
+                      className="w-full px-4 py-3 rounded-[4px] border text-sm outline-none"
                       style={{
                         background: "var(--code-bg)",
                         borderColor: "var(--border-color)",
@@ -755,11 +754,11 @@ export default function AccountClient({
                     <div className="flex gap-3">
                       <button
                         type="submit"
-                        className="px-6 py-3 rounded-2xl font-semibold text-sm"
+                        className="px-6 py-3 rounded-[4px] font-semibold text-sm"
                         style={{
                           background:
-                            "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                          color: "#fff",
+                            "var(--accent)",
+                          color: "var(--accent-contrast)",
                         }}
                       >
                         Confirm and enable
@@ -770,7 +769,7 @@ export default function AccountClient({
                           setTotpSetup(null);
                           setTotpCode("");
                         }}
-                        className="px-4 py-3 rounded-2xl text-sm font-medium"
+                        className="px-4 py-3 rounded-[4px] text-sm font-medium"
                         style={{ color: "var(--text-muted)", border: "1px solid var(--border-color)" }}
                       >
                         Cancel
@@ -783,13 +782,13 @@ export default function AccountClient({
           ) : (
             <button
               onClick={requestTotpSetup}
-              className="px-6 py-3 rounded-2xl font-semibold text-sm transition-all hover:scale-[1.02] active:scale-95"
+              className="px-6 py-3 rounded-[4px] font-semibold text-sm transition-all"
               style={{
-                background: "linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))",
-                color: "#fff",
+                background: "var(--accent)",
+                color: "var(--accent-contrast)",
               }}
             >
-              <i className="fa-solid fa-mobile-screen mr-2"></i>
+              <Icon name="mobile-screen" className="mr-2" />
               Set up 2FA
             </button>
           )}
