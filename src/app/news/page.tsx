@@ -44,7 +44,7 @@ export default async function NewsPage() {
               them first.
             </p>
             <a
-              href="https://dsc.gg/softwaredev"
+              href="https://discord.com/invite/ASfVV3gCcM"
               target="_blank"
               rel="noopener"
               className="link-arrow mt-5"

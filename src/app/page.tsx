@@ -3,7 +3,7 @@ import GitHubProjects from "@/components/GitHubProjects";
 import Icon from "@/components/Icon";
 
 const GITHUB_ORG = "https://github.com/0softwaredevelopment0";
-const DISCORD_INVITE = "https://dsc.gg/softwaredev";
+const DISCORD_INVITE = "https://discord.com/invite/ASfVV3gCcM";
 
 async function getRepoCount() {
   try {
@@ -45,7 +45,7 @@ const STACK = ["Java", "Rust", "TypeScript", "Git", "Paper API", "NeoForge", "SQ
 
 const ELSEWHERE = [
   { href: GITHUB_ORG, label: "GitHub", meta: "/0softwaredevelopment0", icon: "github" },
-  { href: DISCORD_INVITE, label: "Discord", meta: "dsc.gg/softwaredev", icon: "discord" },
+  { href: DISCORD_INVITE, label: "Discord", meta: "discord.com/invite/ASfVV3gCcM", icon: "discord" },
   { href: `${GITHUB_ORG}?tab=repositories`, label: "Repositories", meta: "All public repos", icon: "git-branch" },
   {
     href: "https://github.com/0softwaredevelopment0/.github/discussions",

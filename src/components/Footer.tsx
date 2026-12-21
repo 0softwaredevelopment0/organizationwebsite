@@ -71,7 +71,7 @@ export default async function Footer() {
                 GitHub
               </a>
               <a
-                href="https://dsc.gg/softwaredev"
+                href="https://discord.com/invite/ASfVV3gCcM"
                 target="_blank"
                 rel="noopener"
                 className="inline-flex items-center gap-2 text-sm transition-colors hover:text-[var(--text)]"
