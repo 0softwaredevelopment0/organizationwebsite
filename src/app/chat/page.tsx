@@ -50,7 +50,7 @@ export default function ChatPage() {
   const stickToBottomRef = useRef(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const DISCORD_INVITE = "https://dsc.gg/softwaredev";
+  const DISCORD_INVITE = "https://discord.com/invite/ASfVV3gCcM";
   const isAdmin = session?.user?.role === "admin" || session?.user?.role === "owner";
 
   // Fixed 1s cooldown after each send, displayed with 0.1s precision.
