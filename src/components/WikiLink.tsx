@@ -7,7 +7,7 @@ import Icon from "@/components/Icon";
 const AUTO_CLOSE_SECONDS = 30;
 
 /**
- * Link used across wiki pages and Markdown articles.
+ * Link rendered inside Markdown wiki articles.
  * - Always opens in the current tab (never a new tab).
  * - Asks for confirmation in a modal window (like the wiki delete dialog)
  *   before navigating; the dialog closes itself after 30 seconds.

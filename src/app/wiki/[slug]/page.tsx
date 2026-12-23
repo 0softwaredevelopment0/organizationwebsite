@@ -1,9 +1,9 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getWikiArticle, getWikiArticles, getWikiSections } from "@/lib/wiki";
 import { directoryPathLabel } from "@/lib/wiki-tree";
 import WikiMarkdown from "@/components/WikiMarkdown";
-import WikiLink from "@/components/WikiLink";
 import WikiIcon from "@/components/WikiIcon";
 import Icon from "@/components/Icon";
 
@@ -49,10 +49,10 @@ export default async function WikiArticlePage({
   return (
     <div className="wrap py-12 md:py-16">
       <div className="max-w-[840px] mx-auto">
-        <WikiLink href="/wiki" className="link-arrow">
+        <Link href="/wiki" className="link-arrow">
           <Icon name="arrow-left" className="text-[14px]" />
           Wiki
-        </WikiLink>
+        </Link>
 
         <article className="mt-8">
           <div className="flex items-center gap-2 mono text-[11px] uppercase tracking-[0.12em] flex-wrap" style={{ color: "var(--accent)" }}>
@@ -78,7 +78,7 @@ export default async function WikiArticlePage({
             </h2>
             <div>
               {sectionArticles.map((a) => (
-                <WikiLink
+                <Link
                   key={a.slug}
                   href={`/wiki/${a.slug}`}
                   className="row-link group flex items-center justify-between gap-4 px-2 sm:px-3 py-3.5 border-b"
@@ -93,7 +93,7 @@ export default async function WikiArticlePage({
                     className="text-[15px] shrink-0 transition-transform group-hover:translate-x-1"
                     style={{ color: "var(--text-muted)" }}
                   />
-                </WikiLink>
+                </Link>
               ))}
             </div>
           </aside>
