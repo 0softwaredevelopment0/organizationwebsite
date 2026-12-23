@@ -5,6 +5,7 @@ import Link from "next/link";
 import WikiManager from "./WikiManager";
 import { DEFAULT_LICENSE_LABEL, DEFAULT_LICENSE_URL } from "@/lib/license";
 import Icon from "@/components/Icon";
+import ConfirmModal from "@/components/ConfirmModal";
 
 interface Author {
   name: string | null;
@@ -47,6 +48,8 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
   const [editing, setEditing] = useState<NewsItem | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: "", content: "", published: true });
+  const [pendingDelete, setPendingDelete] = useState<NewsItem | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,15 +69,20 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Delete news article?")) return;
+  const handleDelete = async () => {
+    if (!pendingDelete || deleteBusy) return;
+    setDeleteBusy(true);
     try {
-      const res = await fetch(`/api/news?id=${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/news?id=${pendingDelete.id}`, { method: "DELETE" });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
-      setNews((prev) => prev.filter((n) => n.id !== id));
+      setNews((prev) => prev.filter((n) => n.id !== pendingDelete.id));
+      setPendingDelete(null);
     } catch (err) {
       alert("Error: " + (err as Error).message);
+      setPendingDelete(null);
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -248,7 +256,7 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
                       <Icon name={item.published ? "fa-eye-slash" : "fa-eye"} />
                     </button>
                     <button
-                      onClick={() => handleDelete(item.id)}
+                      onClick={() => setPendingDelete(item)}
                       className="px-4 py-1.5 rounded-full text-xs font-medium border transition-all"
                       style={{ borderColor: "var(--danger)", color: "var(--accent-pink)" }}
                     >
@@ -342,6 +350,23 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
           </div>
         )}
       </div>
+
+      {pendingDelete && (
+        <ConfirmModal
+          title={`Delete news article "${pendingDelete.title}"?`}
+          message="This permanently removes the article and its public page."
+          details={[
+            `"${pendingDelete.title}" will be removed from the news list`,
+            "The public news page will no longer be available",
+          ]}
+          confirmLabel="Delete article"
+          busy={deleteBusy}
+          onConfirm={handleDelete}
+          onCancel={() => {
+            if (!deleteBusy) setPendingDelete(null);
+          }}
+        />
+      )}
     </div>
   );
 }
