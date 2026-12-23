@@ -9,7 +9,7 @@ export type { WikiArticle, WikiSection } from "./wiki-types";
 export const WIKI_SECTIONS: WikiSection[] = [
   {
     name: "UltimateImprovements",
-    icon: "fa-solid fa-plug",
+    icon: "material:folder",
     description: "The UltimateImprovements Minecraft plugin suite: features, commands and systems.",
   },
 ];
@@ -19,7 +19,7 @@ export const WIKI_ARTICLES: WikiArticle[] = [
     slug: "reports-reputation-statuses",
     section: "UltimateImprovements",
     title: "Reports, Reputation & Account Standing",
-    icon: "fa-solid fa-star-half-stroke",
+    icon: "material:description",
     updated: "2026-09-24",
     content: `UltimateImprovements ships a connected moderation stack: players file reports, the staff team resolves them with verdicts, and every outcome feeds two independent reputation scales — a numeric score and a Discord-style Account Standing.
 

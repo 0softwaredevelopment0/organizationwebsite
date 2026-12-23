@@ -2,47 +2,33 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import WikiMarkdown from "@/components/WikiMarkdown";
+import Icon from "@/components/Icon";
+import WikiIcon from "@/components/WikiIcon";
+import IconPickerModal from "@/components/IconPickerModal";
+import ConfirmModal from "@/components/ConfirmModal";
+import WikiSectionDialog from "./WikiSectionDialog";
+import {
+  DEFAULT_ARTICLE_ICON,
+  DEFAULT_DIRECTORY_ICON,
+} from "@/lib/material-icons";
 import {
   MAX_CONTENT_LENGTH,
   slugify,
   todayIso,
-  type WikiArticle,
-  type WikiSection,
 } from "@/lib/wiki-types";
-import Icon from "@/components/Icon";
-
-interface AdminArticle extends WikiArticle {
-  id: string;
-  published: boolean;
-  order: number;
-  content: string;
-}
-
-interface AdminSection extends WikiSection {
-  id: string;
-  order: number;
-}
-
-interface ArticleDraft {
-  id: string | null;
-  title: string;
-  slug: string;
-  slugTouched: boolean;
-  section: string;
-  icon: string;
-  updated: string;
-  published: boolean;
-  order: number;
-  content: string;
-}
-
-interface SectionDraft {
-  id: string | null;
-  name: string;
-  icon: string;
-  description: string;
-  order: string;
-}
+import {
+  buildWikiTree,
+  collectDescendantIds,
+  flattenDirectoryOptions,
+  type WikiDirectoryNode,
+} from "@/lib/wiki-tree";
+import type {
+  AdminArticle,
+  AdminSection,
+  ArticleDraft,
+  ConfirmRequest,
+  SectionDraft,
+} from "./wiki-admin-types";
 
 const inputStyle: React.CSSProperties = {
   background: "var(--bg-primary)",
@@ -63,7 +49,7 @@ function emptyDraft(section: string): ArticleDraft {
     slug: "",
     slugTouched: false,
     section,
-    icon: "fa-solid fa-file-lines",
+    icon: DEFAULT_ARTICLE_ICON,
     updated: todayIso(),
     published: true,
     order: 0,
@@ -94,6 +80,18 @@ async function readJson(res: Response) {
   return data;
 }
 
+function toAdminSection(node: WikiDirectoryNode): AdminSection {
+  return {
+    id: node.id,
+    name: node.name,
+    icon: node.icon,
+    description: node.description,
+    order: node.order,
+    parentId: node.parentId,
+    isRoot: node.isRoot,
+  };
+}
+
 export default function WikiManager() {
   const [sections, setSections] = useState<AdminSection[]>([]);
   const [articles, setArticles] = useState<AdminArticle[]>([]);
@@ -106,16 +104,14 @@ export default function WikiManager() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
-  const [showSections, setShowSections] = useState(false);
-  const [sectionDraft, setSectionDraft] = useState<SectionDraft>({
-    id: null,
-    name: "",
-    icon: "fa-solid fa-folder",
-    description: "",
-    order: "0",
-  });
+  const [sectionDialog, setSectionDialog] = useState<SectionDraft | null>(null);
   const [sectionSaving, setSectionSaving] = useState(false);
   const [sectionError, setSectionError] = useState("");
+
+  const [iconPicker, setIconPicker] = useState<{ target: "article" | "section"; title: string } | null>(null);
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
 
   const flashNotice = useCallback((message: string) => {
     setNotice(message);
@@ -143,15 +139,19 @@ export default function WikiManager() {
     load();
   }, [load]);
 
+  const rootSection = useMemo(
+    () => sections.find((section) => section.isRoot) || null,
+    [sections]
+  );
+
+  const tree = useMemo(() => buildWikiTree(sections, articles), [sections, articles]);
+
+  const directoryOptions = useMemo(() => flattenDirectoryOptions(tree), [tree]);
+
   const openNewArticle = () => {
-    if (sections.length === 0) {
-      setShowSections(true);
-      setSectionError("Create a section before adding articles.");
-      return;
-    }
     setFormError("");
     setActionError("");
-    setDraft(emptyDraft(sections[0].name));
+    setDraft(emptyDraft(rootSection?.name || "/"));
   };
 
   const openArticle = (article: AdminArticle) => {
@@ -174,7 +174,7 @@ export default function WikiManager() {
         title: draft.title.trim(),
         slug: draft.slug.trim().toLowerCase() || slugify(draft.title),
         section: draft.section,
-        icon: draft.icon.trim() || "fa-solid fa-file-lines",
+        icon: draft.icon || DEFAULT_ARTICLE_ICON,
         updated: draft.updated || todayIso(),
         published: draft.published,
         order: Number.isFinite(Number(draft.order)) ? Math.trunc(Number(draft.order)) : 0,
@@ -215,129 +215,388 @@ export default function WikiManager() {
     }
   };
 
-  const handleDeleteArticle = async (article: AdminArticle) => {
-    if (!confirm(`Delete article "${article.title}"? This cannot be undone.`)) return;
-    setActionError("");
-    try {
-      const res = await fetch(`/api/admin/wiki/${article.id}`, { method: "DELETE" });
-      await readJson(res);
-      setArticles((prev) => prev.filter((a) => a.id !== article.id));
-      flashNotice("Article deleted");
-    } catch (err) {
-      setActionError((err as Error).message || "Failed to delete article");
-    }
+  const requestDeleteArticle = (article: AdminArticle) => {
+    setConfirmRequest({
+      title: `Delete article "${article.title}"?`,
+      message: "The article will be permanently removed from the wiki.",
+      details: [
+        `URL: /wiki/${article.slug}`,
+        `${article.content ? `${article.content.length} characters` : "Empty article"} will be removed`,
+        "This action cannot be undone.",
+      ],
+      confirmLabel: "Delete article",
+      onConfirm: async () => {
+        const res = await fetch(`/api/admin/wiki/${article.id}`, { method: "DELETE" });
+        await readJson(res);
+        setArticles((prev) => prev.filter((a) => a.id !== article.id));
+        setDraft((prev) => (prev && prev.id === article.id ? null : prev));
+        flashNotice("Article deleted");
+      },
+    });
   };
 
-  const resetSectionDraft = () => {
-    setSectionDraft({
+  const openNewSection = () => {
+    setSectionError("");
+    setSectionDialog({
       id: null,
       name: "",
-      icon: "fa-solid fa-folder",
+      icon: DEFAULT_DIRECTORY_ICON,
       description: "",
       order: String(sections.length),
+      parentId: rootSection?.id || "",
+      isRoot: false,
     });
-    setSectionError("");
   };
 
-  const handleSaveSection = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (sectionSaving) return;
+  const openEditSection = (section: AdminSection) => {
+    setSectionError("");
+    setSectionDialog({
+      id: section.id,
+      name: section.name,
+      icon: section.icon,
+      description: section.description || "",
+      order: String(section.order),
+      parentId: section.parentId || rootSection?.id || "",
+      isRoot: section.isRoot,
+    });
+  };
+
+  const handleSaveSection = async () => {
+    if (!sectionDialog || sectionSaving) return;
     setSectionSaving(true);
     setSectionError("");
     try {
-      const payload = {
-        name: sectionDraft.name.trim(),
-        icon: sectionDraft.icon.trim() || "fa-solid fa-folder",
-        description: sectionDraft.description.trim(),
-        order: Number.isFinite(Number(sectionDraft.order)) ? Math.trunc(Number(sectionDraft.order)) : 0,
+      const payload: Record<string, unknown> = {
+        icon: sectionDialog.icon || DEFAULT_DIRECTORY_ICON,
+        description: sectionDialog.description.trim(),
+        order: Number.isFinite(Number(sectionDialog.order)) ? Math.trunc(Number(sectionDialog.order)) : 0,
       };
+      if (!sectionDialog.isRoot) {
+        payload.name = sectionDialog.name.trim();
+        payload.parentId = sectionDialog.parentId;
+      }
       const res = await fetch(
-        sectionDraft.id ? `/api/admin/wiki/sections/${sectionDraft.id}` : "/api/admin/wiki/sections",
+        sectionDialog.id ? `/api/admin/wiki/sections/${sectionDialog.id}` : "/api/admin/wiki/sections",
         {
-          method: sectionDraft.id ? "PUT" : "POST",
+          method: sectionDialog.id ? "PUT" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         }
       );
       const saved: AdminSection = await readJson(res);
-      if (sectionDraft.id) {
-        const oldName = sections.find((s) => s.id === sectionDraft.id)?.name;
-        setSections((prev) =>
-          prev
-            .map((s) => (s.id === saved.id ? saved : s))
-            .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
-        );
-        if (oldName && oldName !== saved.name) {
+      if (sectionDialog.id) {
+        const previous = sections.find((section) => section.id === sectionDialog.id);
+        setSections((prev) => prev.map((section) => (section.id === saved.id ? saved : section)));
+        if (previous && previous.name !== saved.name) {
           setArticles((prev) =>
-            prev.map((a) => (a.section === oldName ? { ...a, section: saved.name } : a))
+            prev.map((article) =>
+              article.section === previous.name ? { ...article, section: saved.name } : article
+            )
           );
-          setDraft((prev) => (prev && prev.section === oldName ? { ...prev, section: saved.name } : prev));
+          setDraft((prev) =>
+            prev && prev.section === previous.name ? { ...prev, section: saved.name } : prev
+          );
         }
-        flashNotice("Section updated");
+        flashNotice(sectionDialog.isRoot ? "Root directory updated" : "Directory updated");
       } else {
-        setSections((prev) =>
-          [...prev, saved].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
-        );
-        setDraft((prev) => (prev && !prev.section ? { ...prev, section: saved.name } : prev));
-        flashNotice("Section created");
+        setSections((prev) => [...prev, saved]);
+        flashNotice("Directory created");
       }
-      resetSectionDraft();
+      setSectionDialog(null);
     } catch (err) {
-      setSectionError((err as Error).message || "Failed to save section");
+      setSectionError((err as Error).message || "Failed to save directory");
     } finally {
       setSectionSaving(false);
     }
   };
 
-  const handleDeleteSection = async (section: AdminSection) => {
-    const count = articles.filter((a) => a.section === section.name).length;
-    const message =
-      count > 0
-        ? `Delete section "${section.name}" and its ${count} article${count === 1 ? "" : "s"}? This cannot be undone.`
-        : `Delete section "${section.name}"?`;
-    if (!confirm(message)) return;
-    setSectionError("");
-    try {
-      const res = await fetch(
-        `/api/admin/wiki/sections/${section.id}${count > 0 ? "?cascade=1" : ""}`,
-        { method: "DELETE" }
+  const requestDeleteSection = (section: AdminSection) => {
+    if (section.isRoot) return;
+    const descendants = collectDescendantIds(sections, section.id);
+    const removedIds = new Set<string>([section.id, ...descendants]);
+    const removedSections = sections.filter((item) => removedIds.has(item.id));
+    const names = new Set(removedSections.map((item) => item.name));
+    const affectedArticles = articles.filter((article) => names.has(article.section));
+    const subdirectoryCount = Math.max(0, removedSections.length - 1);
+
+    const details: string[] = [];
+    if (subdirectoryCount > 0) {
+      details.push(
+        `${subdirectoryCount} nested subdirector${subdirectoryCount === 1 ? "y" : "ies"} will be deleted recursively`
       );
-      await readJson(res);
-      setSections((prev) => prev.filter((s) => s.id !== section.id));
-      if (count > 0) {
-        setArticles((prev) => prev.filter((a) => a.section !== section.name));
-      }
-      if (draft && draft.section === section.name) {
+    }
+    if (affectedArticles.length > 0) {
+      details.push(
+        `${affectedArticles.length} article${affectedArticles.length === 1 ? "" : "s"} inside will be deleted`
+      );
+    }
+    details.push("This action cannot be undone.");
+
+    setConfirmRequest({
+      title: `Delete directory "${section.name}"?`,
+      message: "The directory and everything inside it will be removed from the wiki.",
+      details,
+      confirmLabel: "Delete directory",
+      onConfirm: async () => {
+        const res = await fetch(`/api/admin/wiki/sections/${section.id}?cascade=1`, {
+          method: "DELETE",
+        });
+        const data = await readJson(res);
+        setSections((prev) => prev.filter((item) => !removedIds.has(item.id)));
+        setArticles((prev) => prev.filter((article) => !names.has(article.section)));
+        setDraft((prev) => (prev && names.has(prev.section) ? null : prev));
+        setSectionDialog((prev) => (prev && prev.id && removedIds.has(prev.id) ? null : prev));
+        flashNotice(
+          `Directory deleted${data.deletedArticles ? ` with ${data.deletedArticles} article${data.deletedArticles === 1 ? "" : "s"}` : ""}`
+        );
+      },
+    });
+  };
+
+  const requestRecreateRoot = () => {
+    if (!rootSection) return;
+    const otherDirs = sections.filter((section) => !section.isRoot).length;
+    setConfirmRequest({
+      title: "Recreate root directory?",
+      message:
+        "This resets the entire wiki: the root directory is deleted and recreated empty, and everything inside it is removed.",
+      details: [
+        `${otherDirs} director${otherDirs === 1 ? "y" : "ies"} will be deleted`,
+        `${articles.length} article${articles.length === 1 ? "" : "s"} will be deleted`,
+        "The whole wiki will be permanently reset.",
+      ],
+      confirmLabel: "Recreate root",
+      onConfirm: async () => {
+        const res = await fetch("/api/admin/wiki/reset", { method: "POST" });
+        const data = await readJson(res);
+        setSections([data.root as AdminSection]);
+        setArticles([]);
         setDraft(null);
-      }
-      if (sectionDraft.id === section.id) resetSectionDraft();
-      flashNotice(count > 0 ? `Section deleted with ${count} article${count === 1 ? "" : "s"}` : "Section deleted");
+        setSectionDialog(null);
+        setCollapsedDirs(new Set());
+        flashNotice("Wiki reset: root directory recreated");
+      },
+    });
+  };
+
+  const runConfirm = async () => {
+    if (!confirmRequest || confirmBusy) return;
+    setConfirmBusy(true);
+    setActionError("");
+    try {
+      await confirmRequest.onConfirm();
+      setConfirmRequest(null);
     } catch (err) {
-      setSectionError((err as Error).message || "Failed to delete section");
+      setActionError((err as Error).message || "Action failed");
+      setConfirmRequest(null);
+    } finally {
+      setConfirmBusy(false);
     }
   };
 
-  const grouped = useMemo(() => {
-    const known = new Set(sections.map((s) => s.name));
-    const groups = sections.map((section) => ({
-      section,
-      items: articles.filter((a) => a.section === section.name),
-    }));
-    const orphans = articles.filter((a) => !known.has(a.section));
-    if (orphans.length > 0) {
-      groups.push({
-        section: {
-          id: "__other",
-          name: "Other",
-          icon: "fa-solid fa-folder-open",
-          description: "Articles whose section no longer exists",
-          order: 9999,
-        },
-        items: orphans,
-      });
+  const applyIcon = (icon: string) => {
+    if (!iconPicker) return;
+    if (iconPicker.target === "article") {
+      setDraft((prev) => (prev ? { ...prev, icon } : prev));
+    } else {
+      setSectionDialog((prev) => (prev ? { ...prev, icon } : prev));
     }
-    return groups;
-  }, [sections, articles]);
+  };
+
+  const toggleDirectory = (id: string) => {
+    setCollapsedDirs((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const renderArticleRow = (article: AdminArticle) => (
+    <div
+      key={article.id}
+      className="flex items-center justify-between gap-4 p-4 rounded-[4px] border"
+      style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
+    >
+      <div className="flex items-center gap-3 min-w-0 flex-1">
+        <span
+          className="inline-flex items-center justify-center w-10 h-10 rounded-[3px] border flex-shrink-0 text-[18px]"
+          style={{ background: "var(--bg-primary)", borderColor: "var(--border-color)", color: "var(--accent)" }}
+        >
+          <WikiIcon name={article.icon} />
+        </span>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h4 className="font-semibold text-sm truncate">{article.title}</h4>
+            {!article.published && (
+              <span
+                className="text-[10px] px-2 py-0.5 rounded-full"
+                style={{ background: "rgba(245,158,11,0.2)", color: "var(--accent-orange)" }}
+              >
+                Draft
+              </span>
+            )}
+          </div>
+          <p className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
+            /wiki/{article.slug} · Updated {article.updated || "—"} ·{" "}
+            {article.content ? `${article.content.length} chars` : "empty"} · order {article.order}
+          </p>
+        </div>
+      </div>
+      <div className="flex items-center gap-1.5 flex-shrink-0">
+        {article.published && (
+          <a
+            href={`/wiki/${article.slug}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open public page"
+            className="w-8 h-8 inline-flex items-center justify-center rounded-[3px] border text-xs transition-all"
+            style={iconButtonStyle}
+          >
+            <Icon name="external-link" />
+          </a>
+        )}
+        <button
+          type="button"
+          onClick={() => handleTogglePublish(article)}
+          title={article.published ? "Unpublish" : "Publish"}
+          className="w-8 h-8 rounded-[3px] border text-xs transition-all"
+          style={iconButtonStyle}
+        >
+          <Icon name={article.published ? "eye-slash" : "eye"} />
+        </button>
+        <button
+          type="button"
+          onClick={() => openArticle(article)}
+          title="Edit article"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all"
+          style={{ ...iconButtonStyle, color: "var(--accent)", borderColor: "var(--accent)" }}
+        >
+          <Icon name="pen" />
+          Edit
+        </button>
+        <button
+          type="button"
+          onClick={() => requestDeleteArticle(article)}
+          title="Delete article"
+          className="w-8 h-8 rounded-[3px] border text-xs transition-all"
+          style={{ ...iconButtonStyle, color: "var(--danger)", borderColor: "var(--danger)" }}
+        >
+          <Icon name="trash" />
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderDirectory = (node: WikiDirectoryNode, depth: number) => {
+    const isCollapsed = collapsedDirs.has(node.id);
+    const hasContent = node.children.length > 0 || node.articles.length > 0;
+    const adminNode = toAdminSection(node);
+
+    return (
+      <div key={node.id} className={depth > 0 ? "mt-2" : ""}>
+        <div
+          className="flex items-center justify-between gap-3 p-3 rounded-[3px] border"
+          style={{
+            background: depth === 0 ? "var(--bg-card)" : "var(--bg-primary)",
+            borderColor: depth === 0 ? "var(--line-strong)" : "var(--border-color)",
+          }}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => toggleDirectory(node.id)}
+              disabled={!hasContent}
+              aria-label={isCollapsed ? `Expand ${node.name}` : `Collapse ${node.name}`}
+              aria-expanded={!isCollapsed}
+              className="w-7 h-7 rounded-[3px] border inline-flex items-center justify-center shrink-0 text-xs disabled:opacity-30"
+              style={iconButtonStyle}
+            >
+              <Icon name={isCollapsed ? "chevron-right" : "chevron-down"} />
+            </button>
+            <span
+              className="inline-flex items-center justify-center w-9 h-9 rounded-[3px] border flex-shrink-0 text-[18px]"
+              style={{
+                background: "var(--bg-card)",
+                borderColor: "var(--border-color)",
+                color: depth === 0 ? "var(--accent)" : "var(--accent)",
+              }}
+            >
+              <WikiIcon name={node.icon} />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <p className="text-sm font-semibold truncate">{node.isRoot ? "/" : node.name}</p>
+                {node.isRoot && (
+                  <span
+                    className="text-[10px] px-2 py-0.5 rounded-full mono uppercase tracking-wide"
+                    style={{ background: "var(--accent-soft)", color: "var(--accent)" }}
+                  >
+                    Root
+                  </span>
+                )}
+              </div>
+              <p className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
+                {node.description || "No description"} · {node.children.length} director
+                {node.children.length === 1 ? "y" : "ies"} · {node.articles.length} article
+                {node.articles.length === 1 ? "" : "s"} · order {node.order}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => openEditSection(adminNode)}
+              title="Edit directory parameters"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all"
+              style={{ ...iconButtonStyle, color: "var(--text-secondary)" }}
+            >
+              <Icon name="pen" />
+              Edit
+            </button>
+            {node.isRoot ? (
+              <button
+                type="button"
+                onClick={requestRecreateRoot}
+                title="Recreate root directory (resets the whole wiki)"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all"
+                style={{ ...iconButtonStyle, color: "var(--danger)", borderColor: "var(--danger)" }}
+              >
+                <Icon name="refresh" />
+                Recreate
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => requestDeleteSection(adminNode)}
+                title="Delete directory (recursive)"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all"
+                style={{ ...iconButtonStyle, color: "var(--danger)", borderColor: "var(--danger)" }}
+              >
+                <Icon name="trash" />
+                Delete
+              </button>
+            )}
+          </div>
+        </div>
+
+        {!isCollapsed && (
+          <div
+            className="mt-2 ml-3 sm:ml-5 pl-3 sm:pl-5 border-l space-y-2"
+            style={{ borderColor: "var(--line)" }}
+          >
+            {(node.articles as AdminArticle[]).map(renderArticleRow)}
+            {node.children.map((child) => renderDirectory(child, depth + 1))}
+            {!hasContent && (
+              <p className="text-xs py-2" style={{ color: "var(--text-muted)" }}>
+                Empty directory — create a new directory or article from the buttons above.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   if (loading && articles.length === 0 && sections.length === 0 && !loadError) {
     return (
@@ -366,6 +625,8 @@ export default function WikiManager() {
     );
   }
 
+  const previewIcon = draft?.icon || DEFAULT_ARTICLE_ICON;
+
   return (
     <div>
       {notice && (
@@ -373,7 +634,7 @@ export default function WikiManager() {
           className="mb-4 px-4 py-3 rounded-[3px] text-sm flex items-center gap-2"
           style={{ background: "var(--success-soft)", border: "1px solid var(--success)", color: "var(--accent-green)" }}
         >
-          <Icon name="circle-check" />
+          <Icon name="check-circle" />
           {notice}
         </div>
       )}
@@ -382,7 +643,7 @@ export default function WikiManager() {
           className="mb-4 px-4 py-3 rounded-[3px] text-sm flex items-center gap-2"
           style={{ background: "var(--danger-soft)", border: "1px solid var(--danger)", color: "var(--accent-pink)" }}
         >
-          <Icon name="circle-exclamation" />
+          <Icon name="alert-circle" />
           {actionError}
         </div>
       )}
@@ -391,7 +652,7 @@ export default function WikiManager() {
         <form onSubmit={handleSave}>
           <div className="flex items-center justify-between gap-4 mb-6 flex-wrap">
             <h2 className="text-xl font-bold flex items-center gap-2">
-              <Icon name="book" style={{ color: "var(--accent-cyan)" }} />
+              <WikiIcon name={previewIcon} style={{ color: "var(--accent)" }} />
               {draft.id ? "Edit Article" : "New Article"}
             </h2>
             <div className="flex items-center gap-2">
@@ -399,18 +660,12 @@ export default function WikiManager() {
                 type="button"
                 onClick={() => { setDraft(null); setFormError(""); }}
                 disabled={saving}
-                className="px-4 py-2 rounded-[3px] text-sm font-semibold border transition-all disabled:opacity-50"
-                style={{ borderColor: "var(--border-color)", color: "var(--text-secondary)" }}
+                className="btn btn-ghost"
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="flex items-center gap-2 px-5 py-2 rounded-[3px] text-sm font-semibold transition-all disabled:opacity-50"
-                style={{ background: "var(--accent)", color: "var(--accent-contrast)" }}
-              >
-                {saving ? <Icon name="spinner" className="animate-spin" /> : <Icon name="floppy-disk" />}
+              <button type="submit" disabled={saving} className="btn btn-primary">
+                {saving ? <Icon name="spinner" className="animate-spin" /> : <Icon name="save" />}
                 {saving ? "Saving..." : "Save Article"}
               </button>
             </div>
@@ -421,7 +676,7 @@ export default function WikiManager() {
               className="mb-4 px-4 py-3 rounded-[3px] text-sm flex items-center gap-2"
               style={{ background: "var(--danger-soft)", border: "1px solid var(--danger)", color: "var(--accent-pink)" }}
             >
-              <Icon name="circle-exclamation" />
+              <Icon name="alert-circle" />
               {formError}
             </div>
           )}
@@ -467,43 +722,58 @@ export default function WikiManager() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold mb-2">Section</label>
+              <label className="block text-sm font-semibold mb-2">Directory</label>
               <select
                 value={draft.section}
                 onChange={(e) => updateDraft({ section: e.target.value })}
                 className="w-full px-4 py-2.5 rounded-[3px] border text-sm"
                 style={inputStyle}
               >
-                {sections.map((s) => (
-                  <option key={s.id} value={s.name}>
-                    {s.name}
+                {directoryOptions.map((option) => (
+                  <option key={option.id} value={option.name}>
+                    {option.isRoot
+                      ? "/ (root)"
+                      : `${"\u00A0\u00A0".repeat(option.depth)}↳ ${option.name}`}
                   </option>
                 ))}
-                {sections.length === 0 && <option value="">No sections</option>}
               </select>
+              <p className="text-[11px] mt-1.5" style={{ color: "var(--text-muted)" }}>
+                Current location: {draft.section === "/" ? "/ (root)" : draft.section}
+              </p>
             </div>
 
             <div>
-              <label className="block text-sm font-semibold mb-2">Icon (Font Awesome class)</label>
-              <div className="flex items-center gap-2">
+              <label className="block text-sm font-semibold mb-2">Icon</label>
+              <button
+                type="button"
+                onClick={() => setIconPicker({ target: "article", title: "Article icon" })}
+                className="flex items-center gap-3 w-full px-3 py-2 rounded-[3px] border text-left transition-all"
+                style={{ borderColor: "var(--border-color)", background: "var(--bg-primary)" }}
+                title="Click to choose an icon"
+              >
                 <span
-                  className="inline-flex items-center justify-center w-10 h-10 rounded-[3px] border flex-shrink-0"
-                  style={{ borderColor: "var(--border-color)", color: "var(--accent-cyan)", background: "var(--bg-primary)" }}
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-[3px] border text-[20px] shrink-0"
+                  style={{
+                    borderColor: "var(--accent)",
+                    background: "var(--bg-card)",
+                    color: "var(--accent)",
+                  }}
                 >
-                  <Icon name={draft.icon || "fa-solid fa-file-lines"} />
+                  <WikiIcon name={previewIcon} />
                 </span>
-                <input
-                  value={draft.icon}
-                  onChange={(e) => updateDraft({ icon: e.target.value })}
-                  className="flex-1 px-4 py-2.5 rounded-[3px] border text-sm font-mono"
-                  style={inputStyle}
-                  placeholder="fa-solid fa-file-lines"
-                  maxLength={100}
-                />
-              </div>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">Click to change icon</span>
+                  <span className="block text-xs truncate" style={{ color: "var(--text-muted)" }}>
+                    {previewIcon.startsWith("data:image/")
+                      ? "Uploaded image"
+                      : previewIcon.replace(/^material:/, "").replace(/_/g, " ") || "Default"}
+                  </span>
+                </span>
+                <Icon name="chevron-right" style={{ color: "var(--text-muted)" }} />
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="md:col-span-2 grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-sm font-semibold mb-2">Updated</label>
                 <input
@@ -581,9 +851,17 @@ export default function WikiManager() {
                 style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
               >
                 <div className="flex items-center gap-2 mb-2">
-                  <Icon name={draft.icon || "fa-solid fa-file-lines"} style={{ color: "var(--accent-cyan)" }} />
+                  <button
+                    type="button"
+                    onClick={() => setIconPicker({ target: "article", title: "Article icon" })}
+                    title="Change icon"
+                    className="inline-flex items-center justify-center rounded-[3px] text-[16px]"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    <WikiIcon name={previewIcon} />
+                  </button>
                   <span className="text-xs uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
-                    {draft.section || "Section"}
+                    {draft.section || "/"}
                   </span>
                   {!draft.published && (
                     <span
@@ -612,26 +890,22 @@ export default function WikiManager() {
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() => { setShowSections((v) => !v); setSectionError(""); }}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-medium border transition-all"
-                style={{
-                  background: showSections ? "var(--bg-primary)" : "var(--bg-card)",
-                  borderColor: "var(--border-color)",
-                  color: "var(--text-secondary)",
-                }}
-              >
-                <Icon name="layer-group" />
-                Sections
-              </button>
-              <button
-                type="button"
                 onClick={load}
                 disabled={loading}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-medium border transition-all disabled:opacity-50"
                 style={{ background: "var(--bg-card)", borderColor: "var(--border-color)", color: "var(--text-muted)" }}
               >
-                <Icon name={loading ? "spinner" : "rotate"} className={loading ? "animate-spin" : undefined} />
+                <Icon name={loading ? "spinner" : "refresh"} className={loading ? "animate-spin" : undefined} />
                 Refresh
+              </button>
+              <button
+                type="button"
+                onClick={openNewSection}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold border transition-all"
+                style={{ background: "var(--bg-card)", borderColor: "var(--accent)", color: "var(--accent)" }}
+              >
+                <Icon name="folder" />
+                New Section
               </button>
               <button
                 type="button"
@@ -645,277 +919,71 @@ export default function WikiManager() {
             </div>
           </div>
 
-          {showSections && (
-            <div
-              className="p-5 rounded-[4px] border mb-8"
-              style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
-            >
-              <h3 className="font-semibold mb-4 flex items-center gap-2">
-                <Icon name="layer-group" style={{ color: "var(--accent-cyan)" }} />
-                Sections
+          <div
+            className="p-5 rounded-[4px] border"
+            style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
+          >
+            <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+              <h3 className="font-semibold flex items-center gap-2">
+                <Icon name="account-tree" style={{ color: "var(--accent)" }} />
+                Sections &amp; Articles
               </h3>
-
-              {sectionError && (
-                <div
-                  className="mb-4 px-4 py-3 rounded-[3px] text-sm flex items-center gap-2"
-                  style={{ background: "var(--danger-soft)", border: "1px solid var(--danger)", color: "var(--accent-pink)" }}
-                >
-                  <Icon name="circle-exclamation" />
-                  {sectionError}
-                </div>
-              )}
-
-              <form onSubmit={handleSaveSection} className="grid gap-3 md:grid-cols-12 items-end mb-5">
-                <div className="md:col-span-3">
-                  <label className="block text-xs font-semibold mb-1.5">Name</label>
-                  <input
-                    value={sectionDraft.name}
-                    onChange={(e) => setSectionDraft({ ...sectionDraft, name: e.target.value })}
-                    className="w-full px-3 py-2 rounded-[3px] border text-sm"
-                    style={inputStyle}
-                    placeholder="Section name"
-                    required
-                    maxLength={100}
-                  />
-                </div>
-                <div className="md:col-span-3">
-                  <label className="block text-xs font-semibold mb-1.5">Icon (Font Awesome class)</label>
-                  <input
-                    value={sectionDraft.icon}
-                    onChange={(e) => setSectionDraft({ ...sectionDraft, icon: e.target.value })}
-                    className="w-full px-3 py-2 rounded-[3px] border text-sm font-mono"
-                    style={inputStyle}
-                    placeholder="fa-solid fa-folder"
-                    maxLength={100}
-                  />
-                </div>
-                <div className="md:col-span-4">
-                  <label className="block text-xs font-semibold mb-1.5">Description</label>
-                  <input
-                    value={sectionDraft.description}
-                    onChange={(e) => setSectionDraft({ ...sectionDraft, description: e.target.value })}
-                    className="w-full px-3 py-2 rounded-[3px] border text-sm"
-                    style={inputStyle}
-                    placeholder="Short description"
-                    maxLength={500}
-                  />
-                </div>
-                <div className="md:col-span-1">
-                  <label className="block text-xs font-semibold mb-1.5">Order</label>
-                  <input
-                    type="number"
-                    value={sectionDraft.order}
-                    onChange={(e) => setSectionDraft({ ...sectionDraft, order: e.target.value })}
-                    className="w-full px-2 py-2 rounded-[3px] border text-sm"
-                    style={inputStyle}
-                  />
-                </div>
-                <div className="md:col-span-1 flex items-center gap-1.5">
-                  <button
-                    type="submit"
-                    disabled={sectionSaving}
-                    title={sectionDraft.id ? "Save section" : "Add section"}
-                    className="w-full h-[38px] rounded-[3px] text-sm font-semibold transition-all disabled:opacity-50"
-                    style={{ background: "var(--accent)", color: "var(--accent-contrast)" }}
-                  >
-                    {sectionSaving ? (
-                      <Icon name="spinner" className="animate-spin" />
-                    ) : sectionDraft.id ? (
-                      <Icon name="check" />
-                    ) : (
-                      <Icon name="plus" />
-                    )}
-                  </button>
-                </div>
-                {sectionDraft.id && (
-                  <div className="md:col-span-12">
-                    <button
-                      type="button"
-                      onClick={resetSectionDraft}
-                      className="text-xs font-medium hover:underline"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      Cancel editing section
-                    </button>
-                  </div>
-                )}
-              </form>
-
-              <div className="space-y-2">
-                {sections.map((section) => {
-                  const count = articles.filter((a) => a.section === section.name).length;
-                  return (
-                    <div
-                      key={section.id}
-                      className="flex items-center justify-between gap-3 p-3 rounded-[3px] border"
-                      style={{ background: "var(--bg-primary)", borderColor: "var(--border-color)" }}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span
-                          className="inline-flex items-center justify-center w-9 h-9 rounded-[3px] flex-shrink-0"
-                          style={{ background: "var(--bg-card)", color: "var(--accent-purple)" }}
-                        >
-                          <Icon name={section.icon} />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold truncate">{section.name}</p>
-                          <p className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
-                            {section.description || "No description"} · {count} article{count === 1 ? "" : "s"} · order {section.order}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSectionDraft({
-                              id: section.id,
-                              name: section.name,
-                              icon: section.icon,
-                              description: section.description,
-                              order: String(section.order),
-                            });
-                            setSectionError("");
-                          }}
-                          title="Edit section"
-                          className="w-8 h-8 rounded-[3px] border text-xs transition-all"
-                          style={iconButtonStyle}
-                        >
-                          <Icon name="pen" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteSection(section)}
-                          title="Delete section"
-                          className="w-8 h-8 rounded-[3px] border text-xs transition-all"
-                          style={{ ...iconButtonStyle, color: "var(--accent-pink)", borderColor: "var(--danger)" }}
-                        >
-                          <Icon name="trash" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-                {sections.length === 0 && (
-                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                    No sections yet. Add one above.
-                  </p>
-                )}
-              </div>
+              <span className="text-xs mono" style={{ color: "var(--text-muted)" }}>
+                {sections.filter((section) => !section.isRoot).length} directories · {articles.length} articles
+              </span>
             </div>
-          )}
 
-          {articles.length === 0 ? (
-            <div
-              className="p-10 rounded-[4px] border text-center"
-              style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
-            >
-              <div
-                className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl"
-                style={{ background: "var(--accent-soft)", color: "var(--accent-cyan)" }}
-              >
-                <Icon name="book" />
-              </div>
-              <p style={{ color: "var(--text-muted)" }}>No wiki articles yet</p>
-              <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
-                Click &quot;New Article&quot; to create the first one
+            {tree.length === 0 ? (
+              <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+                No directories yet. Create one with &quot;New Section&quot;.
               </p>
-            </div>
-          ) : (
-            <div className="space-y-8">
-              {grouped.map(({ section, items }) => {
-                if (items.length === 0) return null;
-                return (
-                  <div key={section.id}>
-                    <div className="flex items-center gap-2 mb-3">
-                      <Icon name={section.icon} style={{ color: "var(--accent-purple)" }} />
-                      <h3 className="font-bold">{section.name}</h3>
-                      <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                        ({items.length})
-                      </span>
-                    </div>
-                    <div className="space-y-2">
-                      {items.map((article) => (
-                        <div
-                          key={article.id}
-                          className="flex items-center justify-between gap-4 p-4 rounded-[4px] border"
-                          style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
-                        >
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <span
-                              className="inline-flex items-center justify-center w-10 h-10 rounded-[3px] flex-shrink-0"
-                              style={{ background: "var(--bg-primary)", color: "var(--accent-cyan)" }}
-                            >
-                              <Icon name={article.icon} />
-                            </span>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <h4 className="font-semibold text-sm truncate">{article.title}</h4>
-                                {!article.published && (
-                                  <span
-                                    className="text-[10px] px-2 py-0.5 rounded-full"
-                                    style={{ background: "rgba(245,158,11,0.2)", color: "var(--accent-orange)" }}
-                                  >
-                                    Draft
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
-                                /wiki/{article.slug} · Updated {article.updated || "—"} · {article.content ? `${article.content.length} chars` : "empty"} · order {article.order}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 flex-shrink-0">
-                            {article.published && (
-                              <a
-                                href={`/wiki/${article.slug}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title="Open public page"
-                                className="w-8 h-8 inline-flex items-center justify-center rounded-[3px] border text-xs transition-all"
-                                style={iconButtonStyle}
-                              >
-                                <Icon name="arrow-up-right-from-square" />
-                              </a>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleTogglePublish(article)}
-                              title={article.published ? "Unpublish" : "Publish"}
-                              className="w-8 h-8 rounded-[3px] border text-xs transition-all"
-                              style={iconButtonStyle}
-                            >
-                              <Icon name={article.published ? "fa-eye-slash" : "fa-eye"} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openArticle(article)}
-                              title="Edit article"
-                              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all"
-                              style={{ ...iconButtonStyle, color: "var(--accent-cyan)", borderColor: "var(--accent)" }}
-                            >
-                              <Icon name="pen" />
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteArticle(article)}
-                              title="Delete article"
-                              className="w-8 h-8 rounded-[3px] border text-xs transition-all"
-                              style={{ ...iconButtonStyle, color: "var(--accent-pink)", borderColor: "var(--danger)" }}
-                            >
-                              <Icon name="trash" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+            ) : (
+              <div className="space-y-3">{tree.map((node) => renderDirectory(node, 0))}</div>
+            )}
+          </div>
         </div>
+      )}
+
+      {sectionDialog && (
+        <WikiSectionDialog
+          draft={sectionDialog}
+          sections={sections}
+          saving={sectionSaving}
+          error={sectionError}
+          onChange={(patch) => setSectionDialog((prev) => (prev ? { ...prev, ...patch } : prev))}
+          onOpenIconPicker={() => setIconPicker({ target: "section", title: "Directory icon" })}
+          onSubmit={handleSaveSection}
+          onClose={() => {
+            if (!sectionSaving) setSectionDialog(null);
+          }}
+        />
+      )}
+
+      {iconPicker && (
+        <IconPickerModal
+          value={
+            iconPicker.target === "article"
+              ? previewIcon
+              : sectionDialog?.icon || DEFAULT_DIRECTORY_ICON
+          }
+          title={iconPicker.title}
+          onApply={applyIcon}
+          onClose={() => setIconPicker(null)}
+        />
+      )}
+
+      {confirmRequest && (
+        <ConfirmModal
+          title={confirmRequest.title}
+          message={confirmRequest.message}
+          details={confirmRequest.details}
+          confirmLabel={confirmRequest.confirmLabel}
+          busy={confirmBusy}
+          onConfirm={runConfirm}
+          onCancel={() => {
+            if (!confirmBusy) setConfirmRequest(null);
+          }}
+        />
       )}
     </div>
   );

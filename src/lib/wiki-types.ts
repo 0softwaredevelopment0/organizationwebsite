@@ -20,9 +20,28 @@ export interface WikiSection {
   icon: string;
   description: string;
   order?: number;
+  parentId?: string | null;
+  isRoot?: boolean;
 }
 
 export const MAX_CONTENT_LENGTH = 100000;
+/** Uploaded icon images are stored as data URLs; keep them bounded. */
+export const MAX_ICON_LENGTH = 400000;
+
+/** Normalize an icon value: empty falls back to the default, long values are capped. */
+export function sanitizeIcon(input: unknown, fallback: string): string {
+  if (typeof input !== "string") return fallback;
+  const value = input.trim();
+  if (!value) return fallback;
+  return value.slice(0, MAX_ICON_LENGTH);
+}
+
+/** A directory name cannot contain slashes except for the fixed root name "/". */
+export function isValidDirectoryName(name: string): boolean {
+  if (!name || name.length > 100) return false;
+  if (name === "/") return true;
+  return !/[/\\]/.test(name) && name.trim() === name;
+}
 
 /** Legacy block shape kept only so old rows can be converted to Markdown. */
 export type LegacyWikiBlock =

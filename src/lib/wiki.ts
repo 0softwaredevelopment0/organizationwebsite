@@ -1,8 +1,10 @@
 import { prisma } from "./prisma";
 import { WIKI_ARTICLES, WIKI_SECTIONS } from "./wiki-content";
 import { parseContent, type WikiArticle, type WikiSection } from "./wiki-types";
+import { DEFAULT_DIRECTORY_ICON, ROOT_DIRECTORY_NAME } from "./material-icons";
 
 const SEED_KEY = "WIKI_SEEDED";
+const ICON_MIGRATION_KEY = "WIKI_ICON_MIGRATION_V2";
 
 type WikiArticleRow = {
   id: string;
@@ -14,6 +16,16 @@ type WikiArticleRow = {
   content: string;
   published: boolean;
   order: number;
+};
+
+type WikiSectionRow = {
+  id: string;
+  name: string;
+  icon: string;
+  description: string;
+  order: number;
+  parentId: string | null;
+  isRoot: boolean;
 };
 
 function mapArticle(row: WikiArticleRow): WikiArticle {
@@ -30,13 +42,73 @@ function mapArticle(row: WikiArticleRow): WikiArticle {
   };
 }
 
+export function mapSection(row: WikiSectionRow): WikiSection {
+  return {
+    id: row.id,
+    name: row.name,
+    icon: row.icon,
+    description: row.description,
+    order: row.order,
+    parentId: row.parentId,
+    isRoot: row.isRoot,
+  };
+}
+
+/**
+ * Ensure the root directory exists and every legacy section has a parent.
+ * Safe to run on every request: it is cheap when the tree is already set up.
+ */
+export async function ensureWikiTree(): Promise<WikiSection> {
+  let root = await prisma.wikiSection.findFirst({ where: { isRoot: true } });
+  if (!root) {
+    root = await prisma.wikiSection.upsert({
+      where: { name: ROOT_DIRECTORY_NAME },
+      update: { isRoot: true },
+      create: {
+        name: ROOT_DIRECTORY_NAME,
+        icon: DEFAULT_DIRECTORY_ICON,
+        description: "Wiki root directory",
+        order: 0,
+        isRoot: true,
+      },
+    });
+  }
+
+  await prisma.wikiSection.updateMany({
+    where: { parentId: null, isRoot: false },
+    data: { parentId: root.id },
+  });
+
+  // One-time cleanup: the seeded UltimateImprovements section used a different
+  // legacy icon (a plug) than the other wiki sections. Normalize every legacy
+  // folder/plug directory icon to the shared Material folder icon so all
+  // sections look consistent.
+  const migrated = await prisma.setting.findUnique({ where: { key: ICON_MIGRATION_KEY } });
+  if (!migrated) {
+    await prisma.wikiSection.updateMany({
+      where: { icon: { in: ["fa-solid fa-plug", "fa-solid fa-folder", "folder"] } },
+      data: { icon: DEFAULT_DIRECTORY_ICON },
+    });
+    await prisma.setting.upsert({
+      where: { key: ICON_MIGRATION_KEY },
+      update: {},
+      create: { key: ICON_MIGRATION_KEY, value: "1" },
+    });
+  }
+
+  return mapSection(root);
+}
+
 /**
  * Seed sections and articles from the original file-based content once.
  * The WIKI_SEEDED setting prevents re-seeding after an admin deletes content.
  */
 export async function ensureWikiSeeded(): Promise<void> {
   const seeded = await prisma.setting.findUnique({ where: { key: SEED_KEY } });
-  if (seeded) return;
+  if (seeded) {
+    await ensureWikiTree();
+    return;
+  }
 
   for (let i = 0; i < WIKI_SECTIONS.length; i++) {
     const s = WIKI_SECTIONS[i];
@@ -75,6 +147,8 @@ export async function ensureWikiSeeded(): Promise<void> {
     update: {},
     create: { key: SEED_KEY, value: "1" },
   });
+
+  await ensureWikiTree();
 }
 
 /** Public wiki sections (DB-backed, static fallback on DB error). */
@@ -84,16 +158,27 @@ export async function getWikiSections(): Promise<WikiSection[]> {
     const rows = await prisma.wikiSection.findMany({
       orderBy: [{ order: "asc" }, { name: "asc" }],
     });
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      icon: row.icon,
-      description: row.description,
-      order: row.order,
-    }));
+    return rows.map(mapSection);
   } catch (err) {
     console.error("Wiki sections load error:", err);
-    return WIKI_SECTIONS;
+    return [
+      {
+        id: "fallback-root",
+        name: "/",
+        icon: DEFAULT_DIRECTORY_ICON,
+        description: "Wiki root directory",
+        order: 0,
+        parentId: null,
+        isRoot: true,
+      },
+      ...WIKI_SECTIONS.map((section, index) => ({
+        ...section,
+        id: `fallback-${index}`,
+        order: index,
+        parentId: "fallback-root",
+        isRoot: false,
+      })),
+    ];
   }
 }
 

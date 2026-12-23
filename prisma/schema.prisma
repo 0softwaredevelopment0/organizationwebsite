@@ -165,11 +165,18 @@ model News {
 model WikiSection {
   id          String   @id @default(cuid())
   name        String   @unique
-  icon        String   @default("fa-solid fa-folder")
+  icon        String   @default("material:folder")
   description String   @default("")
   order       Int      @default(0)
+  parentId    String?
+  isRoot      Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  parent   WikiSection?  @relation("WikiSectionTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children WikiSection[] @relation("WikiSectionTree")
+
+  @@index([parentId])
 }
 
 model WikiArticle {
@@ -177,7 +184,7 @@ model WikiArticle {
   slug      String   @unique
   section   String
   title     String
-  icon      String   @default("fa-solid fa-file-lines")
+  icon      String   @default("material:description")
   updated   String   @default("")
   content   String   @default("")
   published Boolean  @default(true)

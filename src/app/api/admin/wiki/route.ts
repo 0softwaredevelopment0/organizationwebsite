@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdminApi } from "@/lib/auth-utils";
-import { ensureWikiSeeded } from "@/lib/wiki";
+import { ensureWikiSeeded, ensureWikiTree } from "@/lib/wiki";
+import { DEFAULT_ARTICLE_ICON } from "@/lib/material-icons";
 import {
   blocksToMarkdown,
   isValidSlug,
   parseContent,
   sanitizeContent,
+  sanitizeIcon,
   slugify,
   todayIso,
 } from "@/lib/wiki-types";
@@ -64,6 +66,7 @@ export async function POST(req: NextRequest) {
   if (error) return error;
 
   try {
+    await ensureWikiTree();
     const body = await req.json();
 
     const title = typeof body.title === "string" ? body.title.trim() : "";
@@ -102,10 +105,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "An article with this slug already exists" }, { status: 409 });
     }
 
-    const icon =
-      typeof body.icon === "string" && body.icon.trim()
-        ? body.icon.trim().slice(0, 100)
-        : "fa-solid fa-file-lines";
+    const icon = sanitizeIcon(body.icon, DEFAULT_ARTICLE_ICON);
     const updated =
       typeof body.updated === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.updated)
         ? body.updated

@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getWikiArticle, getWikiArticles } from "@/lib/wiki";
+import { getWikiArticle, getWikiArticles, getWikiSections } from "@/lib/wiki";
+import { directoryPathLabel } from "@/lib/wiki-tree";
 import WikiMarkdown from "@/components/WikiMarkdown";
+import WikiIcon from "@/components/WikiIcon";
 import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
@@ -32,15 +34,17 @@ export default async function WikiArticlePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [article, allArticles] = await Promise.all([
+  const [article, allArticles, sections] = await Promise.all([
     getWikiArticle(slug),
     getWikiArticles(false),
+    getWikiSections(),
   ]);
   if (!article) notFound();
 
   const sectionArticles = allArticles.filter(
     (a) => a.section === article.section && a.slug !== article.slug
   );
+  const pathLabel = directoryPathLabel(sections, article.section);
 
   return (
     <div className="wrap py-12 md:py-16">
@@ -51,9 +55,9 @@ export default async function WikiArticlePage({
         </Link>
 
         <article className="mt-8">
-          <div className="flex items-center gap-2 mono text-[11px] uppercase tracking-[0.12em]" style={{ color: "var(--accent)" }}>
-            <Icon name={article.icon} className="text-[14px]" />
-            {article.section}
+          <div className="flex items-center gap-2 mono text-[11px] uppercase tracking-[0.12em] flex-wrap" style={{ color: "var(--accent)" }}>
+            <WikiIcon name={article.icon} className="text-[14px]" />
+            <span>{pathLabel === "/" ? "/" : pathLabel}</span>
           </div>
           <h1 className="font-display font-bold tracking-[-0.03em] leading-[1.05] mt-4 text-[clamp(2rem,5vw,3.1rem)]">
             {article.title}
@@ -70,7 +74,7 @@ export default async function WikiArticlePage({
         {sectionArticles.length > 0 && (
           <aside className="mt-14 pt-8 border-t" style={{ borderColor: "var(--line-strong)" }}>
             <h2 className="mono text-[11px] font-medium uppercase tracking-[0.14em] mb-3" style={{ color: "var(--text-muted)" }}>
-              More in {article.section}
+              More in {pathLabel === "/" ? "/" : pathLabel}
             </h2>
             <div>
               {sectionArticles.map((a) => (
@@ -81,7 +85,7 @@ export default async function WikiArticlePage({
                   style={{ borderColor: "var(--line)" }}
                 >
                   <span className="flex items-center gap-3 min-w-0">
-                    <Icon name={a.icon} className="text-[14px]" style={{ color: "var(--text-muted)" }} />
+                    <WikiIcon name={a.icon} className="text-[14px]" style={{ color: "var(--text-muted)" }} />
                     <span className="row-title font-medium truncate transition-colors">{a.title}</span>
                   </span>
                   <Icon

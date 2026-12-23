@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getWikiArticles, getWikiSections } from "@/lib/wiki";
+import { buildWikiTree } from "@/lib/wiki-tree";
+import WikiTreeView from "@/components/WikiTreeView";
 import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +14,7 @@ export default async function WikiPage() {
     getWikiSections(),
     getWikiArticles(false),
   ]);
+  const tree = buildWikiTree(sections, articles);
 
   return (
     <div>
@@ -29,7 +32,7 @@ export default async function WikiPage() {
 
       <section className="wrap py-12 pb-24">
         {articles.length === 0 && (
-          <div className="panel px-6 sm:px-8 py-10">
+          <div className="panel px-6 sm:px-8 py-8 mb-10">
             <p className="eyebrow">Empty</p>
             <h2 className="font-display text-2xl font-semibold mt-3">No wiki articles yet.</h2>
             <p className="lede mt-2 text-[15px]">
@@ -49,57 +52,16 @@ export default async function WikiPage() {
           </div>
         )}
 
-        {sections.map((section) => {
-          const sectionArticles = articles.filter((a) => a.section === section.name);
-          return (
-            <section key={section.name} className="mb-14 last:mb-0">
-              <div className="flex items-start gap-3 pb-4 border-b" style={{ borderColor: "var(--line-strong)" }}>
-                <Icon name={section.icon} className="text-[18px] mt-1" style={{ color: "var(--accent)" }} />
-                <div>
-                  <h2 className="font-display text-2xl font-semibold tracking-[-0.02em]">
-                    {section.name}
-                  </h2>
-                  {section.description && (
-                    <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>
-                      {section.description}
-                    </p>
-                  )}
-                </div>
-              </div>
+        <WikiTreeView roots={tree} />
 
-              {sectionArticles.length === 0 ? (
-                <p className="py-5 text-sm" style={{ color: "var(--text-muted)" }}>
-                  No articles in this section yet.
-                </p>
-              ) : (
-                <div>
-                  {sectionArticles.map((article) => (
-                    <Link
-                      key={article.slug}
-                      href={`/wiki/${article.slug}`}
-                      className="row-link group flex items-center justify-between gap-4 px-2 sm:px-3 py-4 border-b"
-                      style={{ borderColor: "var(--line)" }}
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <Icon name={article.icon} className="text-[15px]" style={{ color: "var(--text-muted)" }} />
-                        <span className="row-title font-medium truncate transition-colors">
-                          {article.title}
-                        </span>
-                      </span>
-                      <span className="flex items-center gap-4 shrink-0 mono text-[11px]" style={{ color: "var(--text-muted)" }}>
-                        <span className="hidden sm:inline">Updated {article.updated}</span>
-                        <Icon
-                          name="arrow-right"
-                          className="text-[15px] transition-transform group-hover:translate-x-1"
-                        />
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </section>
-          );
-        })}
+        {articles.length > 0 && (
+          <p className="mt-12 text-sm" style={{ color: "var(--text-muted)" }}>
+            Documents are managed in the admin panel.{" "}
+            <Link href="/wiki" className="underline underline-offset-2" style={{ color: "var(--text-secondary)" }}>
+              Back to top
+            </Link>
+          </p>
+        )}
       </section>
     </div>
   );

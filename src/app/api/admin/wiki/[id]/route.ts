@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdminApi } from "@/lib/auth-utils";
+import { ensureWikiTree } from "@/lib/wiki";
+import { DEFAULT_ARTICLE_ICON } from "@/lib/material-icons";
 import {
   blocksToMarkdown,
   isValidSlug,
   parseContent,
   sanitizeContent,
+  sanitizeIcon,
   slugify,
 } from "@/lib/wiki-types";
 
@@ -55,6 +58,7 @@ export async function PUT(
   if (error) return error;
 
   try {
+    await ensureWikiTree();
     const { id } = await params;
     const existing = await prisma.wikiArticle.findUnique({ where: { id } });
     if (!existing) {
@@ -106,9 +110,7 @@ export async function PUT(
 
     const icon =
       body.icon !== undefined
-        ? typeof body.icon === "string" && body.icon.trim()
-          ? body.icon.trim().slice(0, 100)
-          : "fa-solid fa-file-lines"
+        ? sanitizeIcon(body.icon, DEFAULT_ARTICLE_ICON)
         : existing.icon;
     const updated =
       body.updated !== undefined
