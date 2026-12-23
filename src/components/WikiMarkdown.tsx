@@ -1,6 +1,7 @@
 import React from "react";
 import { marked, type Tokens } from "marked";
 import Icon from "@/components/Icon";
+import WikiLink from "@/components/WikiLink";
 
 // Renders admin-authored Markdown as React elements (no raw HTML output), so
 // the content is XSS-safe by construction. Raw HTML in Markdown is shown as
@@ -62,17 +63,14 @@ function renderInline(tokens: Token[] | undefined, keyPrefix: string): React.Rea
         const href = token.href;
         const children = renderInline(token.tokens as Token[] | undefined, key) ?? String(token.text ?? "");
         if (!isSafeHref(href)) return <React.Fragment key={key}>{children}</React.Fragment>;
-        const external = /^https?:\/\//i.test(href);
         return (
-          <a
+          <WikiLink
             key={key}
             href={href}
             title={typeof token.title === "string" ? token.title : undefined}
-            target={external ? "_blank" : undefined}
-            rel={external ? "noopener noreferrer" : undefined}
           >
             {children}
-          </a>
+          </WikiLink>
         );
       }
       case "image": {

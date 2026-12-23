@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import Icon from "@/components/Icon";
+import WikiLink from "@/components/WikiLink";
 import WikiIcon from "@/components/WikiIcon";
 import type { WikiDirectoryNode } from "@/lib/wiki-tree";
 
@@ -99,7 +99,7 @@ export default function WikiTreeView({ roots }: { roots: WikiDirectoryNode[] }) 
             {node.articles.length > 0 && (
               <div>
                 {node.articles.map((article) => (
-                  <Link
+                  <WikiLink
                     key={article.slug}
                     href={`/wiki/${article.slug}`}
                     className="row-link group flex items-center justify-between gap-4 px-2 sm:px-3 py-4 border-b"
@@ -123,7 +123,7 @@ export default function WikiTreeView({ roots }: { roots: WikiDirectoryNode[] }) 
                         className="text-[15px] transition-transform group-hover:translate-x-1"
                       />
                     </span>
-                  </Link>
+                  </WikiLink>
                 ))}
               </div>
             )}

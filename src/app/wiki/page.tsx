@@ -1,8 +1,8 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { getWikiArticles, getWikiSections } from "@/lib/wiki";
 import { buildWikiTree } from "@/lib/wiki-tree";
 import WikiTreeView from "@/components/WikiTreeView";
+import WikiLink from "@/components/WikiLink";
 import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
@@ -39,16 +39,11 @@ export default async function WikiPage() {
               Documentation is on its way. In the meantime, the GitHub repositories hold the source
               and README files.
             </p>
-            <a
-              href="https://github.com/0softwaredevelopment0"
-              target="_blank"
-              rel="noopener"
-              className="link-arrow mt-5"
-            >
+            <WikiLink href="https://github.com/0softwaredevelopment0" className="link-arrow mt-5">
               <Icon name="github" className="text-[15px]" />
               Browse GitHub
               <Icon name="external-link" className="text-[12px]" />
-            </a>
+            </WikiLink>
           </div>
         )}
 
@@ -57,9 +52,9 @@ export default async function WikiPage() {
         {articles.length > 0 && (
           <p className="mt-12 text-sm" style={{ color: "var(--text-muted)" }}>
             Documents are managed in the admin panel.{" "}
-            <Link href="/wiki" className="underline underline-offset-2" style={{ color: "var(--text-secondary)" }}>
+            <WikiLink href="/wiki" className="underline underline-offset-2" style={{ color: "var(--text-secondary)" }}>
               Back to top
-            </Link>
+            </WikiLink>
           </p>
         )}
       </section>
