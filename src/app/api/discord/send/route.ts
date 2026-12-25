@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
+import { getDbAuthUser } from "@/lib/auth-utils";
+import { hasPermission } from "@/lib/permissions";
 import {
   enqueueDiscordMessage,
   getCooldownRemainingMs,
@@ -41,10 +43,8 @@ export async function POST(req: NextRequest) {
     if (await isLockedDown()) {
       let allowed = false;
       if (bypassLockdown) {
-        const dbUser = await prisma.user
-          .findUnique({ where: { id: session.user.id }, select: { role: true } })
-          .catch(() => null);
-        allowed = isStaff(dbUser?.role ?? session.user.role);
+        const dbUser = await getDbAuthUser(session.user.id);
+        allowed = hasPermission(dbUser, "discord.manage");
       }
       if (!allowed) {
         return NextResponse.json(

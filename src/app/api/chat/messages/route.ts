@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminApi } from "@/lib/auth-utils";
+import { requirePermissionApi } from "@/lib/auth-utils";
 
 // GET /api/chat/messages — get message history from DB
 export async function GET() {
@@ -44,7 +44,7 @@ export async function GET() {
 // DELETE /api/chat/messages — clear history (admin/owner only; role checked
 // against the DB, not the JWT)
 export async function DELETE() {
-  const { error } = await requireAdminApi();
+  const { error } = await requirePermissionApi("discord.manage");
   if (error) return error;
 
   try {

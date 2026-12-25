@@ -1,9 +1,19 @@
-import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getDbAuthUser } from "@/lib/auth-utils";
+import {
+  NEWS_PERMISSIONS,
+  WIKI_PERMISSIONS,
+  canAccessAdmin,
+  effectivePriority,
+  effectiveSuffix,
+  effectiveSuffixColor,
+  hasAnyPermission,
+  resolvePermissions,
+} from "@/lib/permissions";
 import AdminClient from "./AdminClient";
-import Icon from "@/components/Icon";
+import AccessDenied from "@/components/AccessDenied";
 
 function serializeNews(news: any) {
   return news.map((item: any) => ({
@@ -21,154 +31,70 @@ function serializeDiscordMessages(msgs: any[]) {
   }));
 }
 
-function LoginRequired() {
-  return (
-    <div
-      className="min-h-screen flex items-center justify-center px-6"
-      style={{
-        background: "var(--bg-primary)",
-        paddingTop: "var(--navbar-height)",
-      }}
-    >
-      <div
-        className="w-full max-w-md p-10 rounded-[4px] border text-center"
-        style={{
-          background: "var(--bg-card)",
-          borderColor: "var(--border-color)",
-        }}
-      >
-        <div
-          className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl"
-          style={{
-            background: "var(--accent-soft)",
-            color: "var(--accent-cyan)",
-            border: "2px solid var(--accent-soft)",
-          }}
-        >
-          <Icon name="lock" />
-        </div>
-
-        <h1 className="text-2xl font-extrabold mb-2 gradient-text">Access Denied</h1>
-        <p className="text-sm mb-8" style={{ color: "var(--text-muted)" }}>
-          You need to <strong>sign in</strong> to access the admin panel
-        </p>
-
-        <Link
-          href="/auth/signin"
-          className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full font-semibold transition-all"
-          style={{
-            background: "var(--line-strong)",
-            color: "var(--accent-contrast)",
-            boxShadow: "none",
-          }}
-        >
-          <Icon name="right-to-bracket" />
-          Sign in
-        </Link>
-
-        <p className="mt-6 text-xs" style={{ color: "var(--text-muted)" }}>
-          <Link href="/" className="hover:underline" style={{ color: "var(--accent-cyan)" }}>
-            Back to home
-          </Link>
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function NotAdmin() {
-  return (
-    <div
-      className="min-h-screen flex items-center justify-center px-6"
-      style={{
-        background: "var(--bg-primary)",
-        paddingTop: "var(--navbar-height)",
-      }}
-    >
-      <div
-        className="w-full max-w-md p-10 rounded-[4px] border text-center"
-        style={{
-          background: "var(--bg-card)",
-          borderColor: "var(--border-color)",
-        }}
-      >
-        <div
-          className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl"
-          style={{
-            background: "var(--danger-soft)",
-            color: "var(--accent-pink)",
-            border: "2px solid var(--danger-soft)",
-          }}
-        >
-          <Icon name="ban" />
-        </div>
-
-        <h1 className="text-2xl font-extrabold mb-2" style={{ color: "var(--accent-pink)" }}>
-          Not Admin
-        </h1>
-        <p className="text-sm mb-8" style={{ color: "var(--text-muted)" }}>
-          You don't have admin rights to access this page
-        </p>
-
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full font-semibold transition-all"
-          style={{
-            background: "var(--accent)",
-            color: "var(--accent-contrast)",
-          }}
-        >
-          <Icon name="arrow-left" />
-          Back to home
-        </Link>
-      </div>
-    </div>
-  );
-}
-
 export default async function AdminPage() {
   const session = await getServerSession(authOptions);
 
   // Not logged in
   if (!session?.user) {
-    return <LoginRequired />;
+    return (
+      <AccessDenied
+        signedIn={false}
+        title="Sign in required"
+        description="You need to sign in before you can open the admin panel."
+        icon="login"
+      />
+    );
   }
 
-  // Direct DB query to get current role (not from JWT token!)
-  const dbUser = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: { role: true },
-  });
+  // Live permission row from DB (not from the JWT token)
+  const user = await getDbAuthUser(session.user.id);
 
-  const role = dbUser?.role || session.user.role;
-
-  // Not admin or owner
-  if (role !== "admin" && role !== "owner") {
-    return <NotAdmin />;
+  // No admin-panel permission at all
+  if (!user || !canAccessAdmin(user)) {
+    return (
+      <AccessDenied
+        title="Access denied"
+        description="You don't have any permission that grants access to the admin panel. One of the permissions below is required."
+        requiredPermissions={["news.create", "wiki.create", "users.view", "discord.manage", "site.settings"]}
+        icon="ban"
+      />
+    );
   }
 
-  // Admin — load data and render panel
+  const permissions = resolvePermissions(user);
+
+  // Load only data the user is allowed to see.
   const [news, recentDiscord] = await Promise.all([
-    prisma.news.findMany({
-      orderBy: { createdAt: "desc" },
-      include: { author: { select: { name: true, image: true } } },
-      take: 50,
-    }),
-    prisma.discordMessage
-      .findMany({
-        orderBy: { createdAt: "desc" },
-        take: 20,
-      })
-      .catch(() => []),
+    hasAnyPermission(user, NEWS_PERMISSIONS)
+      ? prisma.news.findMany({
+          orderBy: { createdAt: "desc" },
+          include: { author: { select: { name: true, image: true } } },
+          take: 50,
+        })
+      : Promise.resolve([]),
+    hasAnyPermission(user, ["discord.manage"])
+      ? prisma.discordMessage
+          .findMany({
+            orderBy: { createdAt: "desc" },
+            take: 20,
+          })
+          .catch(() => [])
+      : Promise.resolve([]),
   ]);
 
   return (
     <AdminClient
       adminUser={{
-        id: session.user.id,
-        name: session.user.name ?? null,
-        email: session.user.email ?? null,
-        image: session.user.image ?? null,
+        id: user.id,
+        name: user.name ?? null,
+        email: user.email ?? null,
+        image: user.image ?? null,
+        role: user.role,
+        suffix: effectiveSuffix(user),
+        suffixColor: effectiveSuffixColor(user),
+        priority: effectivePriority(user),
+        permissions,
+        permissionsCustomized: user.permissionsCustomized,
       }}
       initialNews={serializeNews(news)}
       initialDiscordMessages={serializeDiscordMessages(recentDiscord)}

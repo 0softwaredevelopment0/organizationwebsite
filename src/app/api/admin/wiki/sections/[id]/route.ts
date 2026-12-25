@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminApi } from "@/lib/auth-utils";
+import { requirePermissionApi } from "@/lib/auth-utils";
 import { ensureWikiTree, mapSection } from "@/lib/wiki";
 import { DEFAULT_DIRECTORY_ICON, ROOT_DIRECTORY_NAME } from "@/lib/material-icons";
 import { collectDescendantIds } from "@/lib/wiki-tree";
@@ -13,7 +13,7 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { error } = await requireAdminApi();
+  const { error } = await requirePermissionApi("wiki.edit");
   if (error) return error;
 
   try {
@@ -143,7 +143,7 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { error } = await requireAdminApi();
+  const { error } = await requirePermissionApi("wiki.delete");
   if (error) return error;
 
   try {

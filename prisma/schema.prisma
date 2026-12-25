@@ -43,6 +43,14 @@ model User {
   emailVerified DateTime?
   image         String?
   role          String    @default("user")
+  // Display suffix ("Owner", "Admin", custom up to 16 chars) and its HEX frame color.
+  suffix        String?
+  suffixColor   String?
+  // Lower value = higher priority (0..65534). Used for user-editor scopes.
+  priority      Int       @default(1000)
+  // Granular permission keys, see src/lib/permissions.ts.
+  permissions           String[] @default([])
+  permissionsCustomized Boolean  @default(false)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -52,6 +60,7 @@ model User {
   passkeys         Passkey[]
   totp             TotpCredential?
   signInPasswords  SignInPassword[]
+  loginEvents      LoginEvent[]
 }
 
 model VerificationToken {
@@ -118,8 +127,43 @@ model TwoFactorChallenge {
   passwordVerified Boolean  @default(false)
   expires          DateTime
   createdAt        DateTime @default(now())
+  // Links the pending login chain (LoginEvent) to this challenge so each
+  // factor step (password/TOTP/final session) is recorded on the same chain.
+  loginEventId     String?
 
   @@index([expires])
+}
+
+// ===== LOGIN / SESSION MONITORING =====
+// One row per sign-in attempt chain. `success` stays null while the chain is
+// pending (waiting for password/TOTP); `steps` is a JSON array of
+// { step, ok, at, detail? } entries describing the chain.
+model LoginEvent {
+  id              String    @id @default(cuid())
+  userId          String?
+  identifier      String?
+  sessionId       String?   @unique
+  provider        String?
+  success         Boolean?
+  step            String    @default("started")
+  failedStep      String?
+  steps           String    @default("[]")
+  ip              String?
+  userAgent       String?
+  browser         String?
+  os              String?
+  device          String?
+  suspicious      Boolean   @default(false)
+  suspiciousReason String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  logoutAt        DateTime?
+  logoutReason    String?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 // ===== SIGN-IN PASSWORD (extra MFA factor) =====

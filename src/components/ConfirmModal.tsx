@@ -17,6 +17,7 @@ export default function ConfirmModal({
   message,
   details = [],
   confirmLabel = "Delete",
+  confirmIcon = "trash",
   busy = false,
   onConfirm,
   onCancel,
@@ -25,6 +26,7 @@ export default function ConfirmModal({
   message: string;
   details?: string[];
   confirmLabel?: string;
+  confirmIcon?: string;
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -127,7 +129,7 @@ export default function ConfirmModal({
             className="btn btn-danger"
             title={confirmIn > 0 ? `Available in ${confirmIn}s` : undefined}
           >
-            <Icon name={busy ? "spinner" : "trash"} className={busy ? "animate-spin" : undefined} />
+            <Icon name={busy ? "spinner" : confirmIcon} className={busy ? "animate-spin" : undefined} />
             {busy ? "Working..." : confirmIn > 0 ? `${confirmLabel} (${confirmIn}s)` : confirmLabel}
           </button>
         </div>

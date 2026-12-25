@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminApi } from "@/lib/auth-utils";
+import { requirePermissionApi } from "@/lib/auth-utils";
 import { testWebhook } from "@/lib/discord";
 
 // POST /api/admin/discord/webhook-test — verify a webhook URL with Discord
 export async function POST(req: NextRequest) {
-  const { error } = await requireAdminApi();
+  const { error } = await requirePermissionApi("discord.manage");
   if (error) return error;
 
   const body = await req.json().catch(() => ({}));

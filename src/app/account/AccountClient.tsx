@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { startRegistration } from "@simplewebauthn/browser";
 import StepUpDialog, { type SensitiveResult } from "./StepUpDialog";
+import SessionMonitor, { type LoginEventData } from "./SessionMonitor";
+import ConfirmModal from "@/components/ConfirmModal";
 import Icon from "@/components/Icon";
 
 type SerializedPasskey = {
@@ -31,6 +33,10 @@ type AccountUser = {
   email: string | null;
   image: string | null;
   role: string;
+  suffix: string;
+  suffixColor: string;
+  priority: number;
+  permissions: string[];
   createdAt: string;
 };
 
@@ -64,17 +70,23 @@ export default function AccountClient({
   passkeys,
   totp,
   passwords,
+  loginEvents,
+  currentSessionId,
 }: {
   user: AccountUser;
   passkeys: SerializedPasskey[];
   totp: { enabled: boolean; enabledAt: string | null };
   passwords: SerializedPassword[];
+  loginEvents: LoginEventData[];
+  currentSessionId: string | null;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogConfig | null>(null);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signOutBusy, setSignOutBusy] = useState(false);
 
   const [totpEnabled, setTotpEnabled] = useState(totp.enabled);
   const [totpEnabledAt, setTotpEnabledAt] = useState(totp.enabledAt);
@@ -326,9 +338,36 @@ export default function AccountClient({
     totp: totpEnabled,
   };
 
+  const runSignOut = async () => {
+    if (signOutBusy) return;
+    setSignOutBusy(true);
+    try {
+      await signOut({ callbackUrl: "/" });
+    } catch {
+      setSignOutBusy(false);
+      setConfirmSignOut(false);
+    }
+  };
+
   return (
-    <div className="min-h-screen px-6 py-16" style={{ background: "var(--bg-primary)" }}>
+    <div className="min-h-screen px-6 py-10" style={{ background: "var(--bg-primary)" }}>
       <div className="mx-auto w-full" style={{ maxWidth: "820px" }}>
+        {/* Account settings top bar: page title + sign out */}
+        <div className="flex items-center justify-between gap-4 flex-wrap mb-6">
+          <div>
+            <p className="eyebrow mb-1">Account</p>
+            <h1 className="text-2xl font-extrabold">Account settings</h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => setConfirmSignOut(true)}
+            className="btn btn-danger"
+          >
+            <Icon name="right-from-bracket" />
+            Sign out
+          </button>
+        </div>
+
         <div
           className="p-8 sm:p-10 rounded-[4px] border mb-6"
           style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
@@ -360,12 +399,13 @@ export default function AccountClient({
             <span
               className="ml-auto text-xs font-semibold px-3 py-1 rounded-full"
               style={{
-                background: "var(--accent-soft)",
-                color: "var(--accent-cyan)",
-                border: "1px solid var(--accent)",
+                background: "var(--bg-card)",
+                color: user.suffixColor,
+                border: `1px solid ${user.suffixColor}`,
               }}
+              title={`Priority ${user.priority}`}
             >
-              {user.role}
+              {user.suffix || "No suffix"}
             </span>
           </div>
           <p className="text-xs mt-4" style={{ color: "var(--text-muted)" }}>
@@ -523,14 +563,6 @@ export default function AccountClient({
             <p className="text-xs" style={{ color: "var(--text-muted)" }}>
               Member since {formatDate(user.createdAt)}
             </p>
-            <button
-              onClick={() => signOut({ callbackUrl: "/" })}
-              className="text-xs font-semibold px-4 py-2 rounded-full"
-              style={{ color: "var(--text-muted)", border: "1px solid var(--border-color)" }}
-            >
-              <Icon name="right-from-bracket" className="mr-2" />
-              Sign out
-            </button>
           </div>
         </div>
 
@@ -793,7 +825,27 @@ export default function AccountClient({
             </button>
           )}
         </div>
+
+        <SessionMonitor events={loginEvents} currentSessionId={currentSessionId || undefined} />
       </div>
+
+      {confirmSignOut && (
+        <ConfirmModal
+          title="Sign out of your account?"
+          message="You will be returned to the home page and will need to sign in again to open your account."
+          details={[
+            "Your current session will be closed and the logout time recorded",
+            "Passkeys, sign-in password and 2FA settings are not changed",
+          ]}
+          confirmLabel="Sign out"
+          confirmIcon="right-from-bracket"
+          busy={signOutBusy}
+          onConfirm={runSignOut}
+          onCancel={() => {
+            if (!signOutBusy) setConfirmSignOut(false);
+          }}
+        />
+      )}
 
       {dialog && (
         <StepUpDialog

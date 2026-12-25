@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminApi } from "@/lib/auth-utils";
+import { requirePermissionApi } from "@/lib/auth-utils";
+import { hasPermission } from "@/lib/permissions";
 
 // GET /api/admin/settings — get all settings
 export async function GET() {
-  const { error } = await requireAdminApi();
+  const { error } = await requirePermissionApi(["discord.manage", "site.settings"]);
   if (error) return error;
 
   try {
@@ -37,13 +38,21 @@ export async function GET() {
 
 // PUT /api/admin/settings — save a setting
 export async function PUT(req: NextRequest) {
-  const { error } = await requireAdminApi();
+  const { user, error } = await requirePermissionApi(["discord.manage", "site.settings"]);
   if (error) return error;
 
   try {
     const { key, value } = await req.json();
     if (!key || typeof key !== "string") {
       return NextResponse.json({ error: "Key is required" }, { status: 400 });
+    }
+    const isLicenseKey = key.startsWith("LICENSE_");
+    const required = isLicenseKey ? "site.settings" : "discord.manage";
+    if (!hasPermission(user, required)) {
+      return NextResponse.json(
+        { error: `Missing permission: ${required}`, code: "missing_permission", required: [required] },
+        { status: 403 },
+      );
     }
 
     if (value === "" || value === null) {
