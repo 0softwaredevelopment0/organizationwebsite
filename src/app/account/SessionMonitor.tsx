@@ -124,7 +124,9 @@ export default function SessionMonitor({
       const count = typeof data?.revoked === "number" ? data.revoked : 1;
       setRevokeNotice(
         revokeTarget.kind === "one"
-          ? "Session revoked."
+          ? data?.alreadyEnded
+            ? "This session has already ended — there is no active session left to revoke."
+            : "Session revoked."
           : count === 0
             ? "No other active sessions to revoke."
             : `${count} other ${count === 1 ? "session" : "sessions"} revoked.`,
@@ -368,6 +370,28 @@ export default function SessionMonitor({
                         {event.provider}
                       </span>
                     )}
+                    {isFailed && (
+                      <span
+                        className="text-[11px] font-semibold px-2.5 py-1 rounded-full"
+                        style={{
+                          border: "1px solid var(--border-color)",
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        Login attempt only — no session created
+                      </span>
+                    )}
+                    {isSuccess && event.logoutAt && (
+                      <span
+                        className="text-[11px] font-semibold px-2.5 py-1 rounded-full"
+                        style={{
+                          border: "1px solid var(--border-color)",
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        Ended
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs mono" style={{ color: "var(--text-muted)" }}>
@@ -384,10 +408,15 @@ export default function SessionMonitor({
                         Sign out
                       </button>
                     )}
-                    {isSuccess && !event.logoutAt && !event.isCurrent && event.sessionId && (
+                    {isSuccess && !event.isCurrent && event.sessionId && (
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
+                        title={
+                          event.logoutAt
+                            ? "This session has already ended — clicking will confirm there is nothing left to revoke"
+                            : "End this session now"
+                        }
                         onClick={() => {
                           setRevokeError(null);
                           setRevokeNotice(null);
@@ -401,7 +430,7 @@ export default function SessionMonitor({
                         }}
                       >
                         <Icon name="ban" />
-                        Revoke
+                        {event.logoutAt ? "Revoke (ended)" : "Revoke"}
                       </button>
                     )}
                   </div>
