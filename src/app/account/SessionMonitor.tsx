@@ -73,10 +73,12 @@ export default function SessionMonitor({
   events,
   currentSessionId,
   activeOthersCount = 0,
+  onSignOut,
 }: {
   events: LoginEventData[];
   currentSessionId?: string;
   activeOthersCount?: number;
+  onSignOut?: () => void;
 }) {
   const router = useRouter();
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
@@ -189,20 +191,25 @@ export default function SessionMonitor({
           >
             Last {events.length} events
           </span>
-          {otherSessionCount > 0 && (
-            <button
-              type="button"
-              className="btn btn-danger btn-sm"
-              onClick={() => {
-                setRevokeError(null);
-                setRevokeNotice(null);
-                setRevokeTarget({ kind: "others", count: otherSessionCount });
-              }}
-            >
-              <Icon name="ban" />
-              Revoke all other sessions ({otherSessionCount})
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            disabled={otherSessionCount === 0}
+            title={
+              otherSessionCount === 0
+                ? "No other active sessions — use Sign out to end your current session"
+                : "Revoke every active session except this one"
+            }
+            onClick={() => {
+              if (otherSessionCount === 0) return;
+              setRevokeError(null);
+              setRevokeNotice(null);
+              setRevokeTarget({ kind: "others", count: otherSessionCount });
+            }}
+          >
+            <Icon name="ban" />
+            Revoke all other sessions ({otherSessionCount})
+          </button>
         </div>
       </div>
 
@@ -366,6 +373,17 @@ export default function SessionMonitor({
                     <span className="text-xs mono" style={{ color: "var(--text-muted)" }}>
                       {formatDateTime(event.createdAt)}
                     </span>
+                    {isSuccess && !event.logoutAt && event.isCurrent && onSignOut && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        title="This is your current session — use Sign out to end it"
+                        onClick={onSignOut}
+                      >
+                        <Icon name="right-from-bracket" />
+                        Sign out
+                      </button>
+                    )}
                     {isSuccess && !event.logoutAt && !event.isCurrent && event.sessionId && (
                       <button
                         type="button"
