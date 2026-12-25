@@ -440,6 +440,7 @@ a, button, input, textarea, select {
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: -0.02em;
+  scroll-margin-top: 6rem;
 }
 .doc h1 { font-size: 1.9rem; margin: 2.2rem 0 0.8rem; }
 .doc h2 { font-size: 1.45rem; margin: 2.2rem 0 0.75rem; padding-top: 0.25rem; }

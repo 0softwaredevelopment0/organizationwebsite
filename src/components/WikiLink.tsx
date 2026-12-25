@@ -11,7 +11,7 @@ const AUTO_CLOSE_SECONDS = 30;
  * - Always opens in the current tab (never a new tab).
  * - Asks for confirmation in a modal window (like the wiki delete dialog)
  *   before navigating; the dialog closes itself after 30 seconds.
- * - In-page "#" anchors scroll without a confirmation.
+ * - In-page anchors (same article + hash) scroll without a confirmation.
  */
 export default function WikiLink({
   href,
@@ -54,10 +54,52 @@ export default function WikiLink({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
-  const isAnchor = href.trim().startsWith("#");
+  // In-page anchors ("#section", or the same wiki path with a hash) are part of
+  // the current article: scroll to the heading instead of asking to navigate.
+  const isSamePageAnchor = () => {
+    const trimmed = href.trim();
+    if (trimmed.startsWith("#")) return true;
+    try {
+      const url = new URL(trimmed, window.location.href);
+      const current = new URL(window.location.href);
+      return (
+        Boolean(url.hash) &&
+        url.origin === current.origin &&
+        url.pathname === current.pathname &&
+        url.search === current.search
+      );
+    } catch {
+      return false;
+    }
+  };
+
+  const scrollToAnchor = () => {
+    const trimmed = href.trim();
+    const hashIndex = trimmed.indexOf("#");
+    if (hashIndex < 0) return;
+    const rawId = trimmed.slice(hashIndex + 1);
+    let id = rawId;
+    try {
+      id = decodeURIComponent(rawId);
+    } catch {
+      // Keep the raw id if it is not valid percent-encoding.
+    }
+    if (!id) return;
+    const target =
+      document.getElementById(id) ?? document.getElementsByName(id)[0] ?? null;
+    if (!target) return;
+    if (window.location.hash !== `#${rawId}`) {
+      window.history.pushState(null, "", `#${rawId}`);
+    }
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (isAnchor) return;
+    if (isSamePageAnchor()) {
+      event.preventDefault();
+      scrollToAnchor();
+      return;
+    }
     event.preventDefault();
     setOpen(true);
   };
@@ -76,7 +118,7 @@ export default function WikiLink({
         style={style}
         onClick={handleClick}
         onAuxClick={(event) => {
-          if (isAnchor) return;
+          if (isSamePageAnchor()) return;
           event.preventDefault();
           if (event.button === 1) setOpen(true);
         }}
