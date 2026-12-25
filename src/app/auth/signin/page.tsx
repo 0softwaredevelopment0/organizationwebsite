@@ -120,7 +120,9 @@ function SignInContent() {
       });
       if (!result || result.error) {
         setFlowError(
-          "This passkey could not be verified. It may belong to another site, or you signed in with a provider before registering it.",
+          result?.error && result.error !== "CredentialsSignin"
+            ? result.error
+            : "This passkey could not be verified. It may belong to another site, or you signed in with a provider before registering it.",
         );
         return;
       }

@@ -21,6 +21,7 @@ const STEP_LABELS: Record<string, string> = {
   passkey: "Passkey",
   password: "Sign-in password",
   totp: "Authenticator code",
+  refused: "Refused",
   session: "Session",
   complete: "Signed in",
 };
@@ -223,6 +224,56 @@ export async function createLoginEvent(params: {
   }
 }
 
+/** Start an empty pending chain that will collect retryable failure steps. */
+export async function createPendingLoginEvent(params: {
+  userId?: string | null;
+  identifier?: string | null;
+  provider: string;
+  meta?: RequestMeta;
+}): Promise<string | null> {
+  try {
+    const meta = params.meta || (await getRequestMeta());
+    const event = await prisma.loginEvent.create({
+      data: {
+        userId: params.userId || null,
+        identifier: params.identifier || null,
+        provider: params.provider,
+        step: "started",
+        success: null,
+        steps: "[]",
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+        browser: meta.browser,
+        os: meta.os,
+        device: meta.device,
+      },
+      select: { id: true },
+    });
+    await trimLoginEvents(params.userId);
+    return event.id;
+  } catch (error) {
+    console.error("Failed to create pending login event:", error);
+    return null;
+  }
+}
+
+/** Attach the resolved account to a chain that started before the user was known. */
+export async function assignLoginEventUser(
+  eventId: string | null | undefined,
+  userId: string,
+  identifier?: string | null,
+): Promise<void> {
+  if (!eventId) return;
+  try {
+    await prisma.loginEvent.update({
+      where: { id: eventId },
+      data: { userId, identifier: identifier || null },
+    });
+  } catch (error) {
+    console.error("Failed to attach user to login event:", error);
+  }
+}
+
 /** Record a single-shot failed attempt (unknown user or early failure). */
 export async function recordFailedLogin(params: {
   userId?: string | null;
@@ -348,6 +399,23 @@ export async function failLoginEvent(eventId: string | null | undefined, failedS
   await appendLoginStep(eventId, { step: failedStep, ok: false, detail }, { success: false, failedStep });
 }
 
+/**
+ * End a pending chain with a main "Refused" step and a human-readable reason.
+ * The original failing step stays in the chain, so repeated mistakes still
+ * show as stacked step badges before the refusal.
+ */
+export async function refuseLoginEvent(
+  eventId: string | null | undefined,
+  reason?: string | null,
+): Promise<void> {
+  const normalized = reason && reason.trim() ? reason.trim() : "Unknown";
+  await appendLoginStep(
+    eventId,
+    { step: "refused", ok: false, detail: normalized },
+    { success: false, failedStep: "refused" },
+  );
+}
+
 export async function attachSessionToLoginEvent(eventId: string | null | undefined, sessionId: string): Promise<void> {
   if (!eventId) return;
   try {
@@ -386,14 +454,11 @@ export async function finalizeStaleLoginEvents(userId: string): Promise<void> {
   const stale = await prisma.loginEvent
     .findMany({
       where: { userId, success: null, createdAt: { lt: cutoff } },
-      select: { id: true, steps: true },
+      select: { id: true },
     })
     .catch(() => []);
   for (const event of stale) {
-    const steps = parseSteps(event.steps);
-    const last = steps[steps.length - 1];
-    const failedStep = last && !last.ok ? last.step : last?.step || "unknown";
-    await failLoginEvent(event.id, failedStep, "Sign-in was not completed");
+    await refuseLoginEvent(event.id, "Login was timed out");
   }
 }
 

@@ -84,8 +84,9 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * Clear failed sign-in attempts from the account session monitor.
- * Only rows with success = false belonging to the caller can be deleted.
+ * Clear inactive entries from the account session monitor: failed sign-in
+ * attempts and ended sessions (logged out or revoked). Active sessions and the
+ * caller's current session are never deleted.
  */
 export async function DELETE(request: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -132,16 +133,27 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ cleared: result.count });
     }
 
-    if (scope === "failed-all") {
+    if (scope === "inactive-all" || scope === "failed-all") {
+      const currentSessionId = session.user.sessionId || null;
       const result = await prisma.loginEvent.deleteMany({
-        where: { userId, success: false },
+        where: {
+          userId,
+          OR: [
+            { success: false },
+            {
+              success: true,
+              logoutAt: { not: null },
+              ...(currentSessionId ? { NOT: { sessionId: currentSessionId } } : {}),
+            },
+          ],
+        },
       });
       return NextResponse.json({ cleared: result.count });
     }
 
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   } catch (error) {
-    console.error("Failed to clear failed logins:", error);
-    return NextResponse.json({ error: "Could not clear failed logins" }, { status: 500 });
+    console.error("Failed to clear inactive entries:", error);
+    return NextResponse.json({ error: "Could not clear inactive entries" }, { status: 500 });
   }
 }

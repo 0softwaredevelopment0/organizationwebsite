@@ -13,6 +13,7 @@ export default function PasswordFactorContent() {
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -37,9 +38,14 @@ export default function PasswordFactorContent() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(data?.error || "Incorrect password. Try again.");
+        const message = data?.error || "Incorrect password. Try again.";
+        setError(message);
         setPassword("");
-        inputRef.current?.focus();
+        if (/too many|timed out|expired|start (signing in )?again|not enabled/i.test(message)) {
+          setLocked(true);
+        } else {
+          inputRef.current?.focus();
+        }
         return;
       }
 
@@ -118,10 +124,11 @@ export default function PasswordFactorContent() {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="Sign-in password"
+                disabled={pending || locked}
                 className="field h-11"
               />
             </div>
-            <button type="submit" disabled={pending} className="btn btn-primary w-full h-11">
+            <button type="submit" disabled={pending || locked} className="btn btn-primary w-full h-11">
               {pending ? (
                 <>
                   <Icon name="loader" className="animate-spin text-[17px]" />

@@ -92,14 +92,18 @@ model Passkey {
   @@index([userId])
 }
 
-// Short-lived WebAuthn challenge, consumed exactly once by the matching
-// verify route. Kept server-side so an intercepted cookie cannot be replayed.
+// Short-lived WebAuthn challenge, kept server-side so an intercepted cookie
+// cannot be replayed. Passkey sign-in carries the failed-attempt count and the
+// pending LoginEvent chain across refreshed challenges so repeated failures
+// stack in the session monitor and the login is cancelled at the attempt cap.
 model WebAuthnChallenge {
-  id        String   @id @default(cuid())
-  challenge String   @unique
-  type      String // "registration" | "authentication"
-  userId    String?
-  expires   DateTime
+  id           String   @id @default(cuid())
+  challenge    String   @unique
+  type         String // "registration" | "authentication"
+  userId       String?
+  expires      DateTime
+  attempts     Int      @default(0)
+  loginEventId String?
 }
 
 // ===== TOTP 2FA =====
