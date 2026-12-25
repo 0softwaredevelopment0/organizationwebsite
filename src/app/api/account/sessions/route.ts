@@ -14,11 +14,11 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id || !session.user.sessionId) {
+  if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const userId = session.user.id;
-  const currentSessionId = session.user.sessionId;
+  const currentSessionId = session.user.sessionId || null;
 
   const body = await request.json().catch(() => ({}));
   const scope = body?.scope;
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
       if (!sessionId) {
         return NextResponse.json({ error: "Missing session" }, { status: 400 });
       }
-      if (sessionId === currentSessionId) {
+      if (currentSessionId && sessionId === currentSessionId) {
         return NextResponse.json(
           { error: "You cannot revoke your current session. Use Sign out instead." },
           { status: 400 },
@@ -65,9 +65,11 @@ export async function POST(request: NextRequest) {
       const result = await prisma.loginEvent.updateMany({
         where: {
           userId,
-          sessionId: { notIn: [currentSessionId] },
           success: true,
           logoutAt: null,
+          ...(currentSessionId
+            ? { NOT: { sessionId: currentSessionId } }
+            : { sessionId: { not: null } }),
         },
         data: { logoutAt: new Date(), logoutReason: "revoked" },
       });
@@ -78,5 +80,47 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Failed to revoke session:", error);
     return NextResponse.json({ error: "Could not revoke the session" }, { status: 500 });
+  }
+}
+
+/**
+ * Clear failed sign-in attempts from the account session monitor.
+ * Only rows with success = false belonging to the caller can be deleted.
+ */
+export async function DELETE(request: NextRequest) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const userId = session.user.id;
+  const body = await request.json().catch(() => ({}));
+  const scope = body?.scope;
+
+  try {
+    if (scope === "failed") {
+      const eventId = typeof body?.eventId === "string" ? body.eventId : "";
+      if (!eventId) {
+        return NextResponse.json({ error: "Missing login event" }, { status: 400 });
+      }
+      const result = await prisma.loginEvent.deleteMany({
+        where: { id: eventId, userId, success: false },
+      });
+      if (result.count === 0) {
+        return NextResponse.json({ error: "Failed login not found" }, { status: 404 });
+      }
+      return NextResponse.json({ cleared: result.count });
+    }
+
+    if (scope === "failed-all") {
+      const result = await prisma.loginEvent.deleteMany({
+        where: { userId, success: false },
+      });
+      return NextResponse.json({ cleared: result.count });
+    }
+
+    return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+  } catch (error) {
+    console.error("Failed to clear failed logins:", error);
+    return NextResponse.json({ error: "Could not clear failed logins" }, { status: 500 });
   }
 }

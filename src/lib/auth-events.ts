@@ -167,6 +167,27 @@ async function assessSuspicious(
   return reasons;
 }
 
+/** Maximum LoginEvent rows kept per account; older rows are deleted on insert. */
+export const MAX_LOGIN_EVENTS_PER_USER = 50;
+
+async function trimLoginEvents(userId: string | null | undefined): Promise<void> {
+  if (!userId) return;
+  try {
+    const stale = await prisma.loginEvent.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: MAX_LOGIN_EVENTS_PER_USER,
+      select: { id: true },
+    });
+    if (stale.length === 0) return;
+    await prisma.loginEvent.deleteMany({
+      where: { id: { in: stale.map((item) => item.id) } },
+    });
+  } catch (error) {
+    console.error("Failed to trim login events:", error);
+  }
+}
+
 export async function createLoginEvent(params: {
   userId?: string | null;
   identifier?: string | null;
@@ -194,6 +215,7 @@ export async function createLoginEvent(params: {
       },
       select: { id: true },
     });
+    await trimLoginEvents(params.userId);
     return event.id;
   } catch (error) {
     console.error("Failed to create login event:", error);
@@ -236,6 +258,7 @@ export async function recordFailedLogin(params: {
         data: { suspicious: true, suspiciousReason: reasons.join("; ") },
       });
     }
+    await trimLoginEvents(params.userId);
   } catch (error) {
     console.error("Failed to record failed login:", error);
   }
