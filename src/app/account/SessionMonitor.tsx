@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "@/components/Icon";
 import ConfirmModal from "@/components/ConfirmModal";
@@ -87,18 +87,25 @@ export default function SessionMonitor({
   const [revokeBusy, setRevokeBusy] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const [revokeNotice, setRevokeNotice] = useState<string | null>(null);
+  const [clearBusy, setClearBusy] = useState(false);
+  const [localEvents, setLocalEvents] = useState(events);
+
+  useEffect(() => {
+    setLocalEvents(events);
+  }, [events]);
 
   const activeOthers = useMemo(
     () =>
-      events.filter(
+      localEvents.filter(
         (event) => event.success === true && !event.logoutAt && !event.isCurrent && event.sessionId,
       ),
-    [events],
+    [localEvents],
   );
   const otherSessionCount = Math.max(activeOthersCount, activeOthers.length);
 
   const runRevoke = async () => {
     if (!revokeTarget || revokeBusy) return;
+    const target = revokeTarget;
     setRevokeBusy(true);
     setRevokeError(null);
     setRevokeNotice(null);
@@ -107,8 +114,8 @@ export default function SessionMonitor({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          revokeTarget.kind === "one"
-            ? { scope: "one", sessionId: revokeTarget.sessionId }
+          target.kind === "one"
+            ? { scope: "one", sessionId: target.sessionId }
             : { scope: "others" },
         ),
       });
@@ -122,8 +129,28 @@ export default function SessionMonitor({
         return;
       }
       const count = typeof data?.revoked === "number" ? data.revoked : 1;
+      const endedAt = new Date().toISOString();
+      if (target.kind === "one") {
+        if (!data?.alreadyEnded) {
+          setLocalEvents((prev) =>
+            prev.map((event) =>
+              event.sessionId === target.sessionId && !event.logoutAt
+                ? { ...event, logoutAt: endedAt, logoutReason: "revoked" }
+                : event,
+            ),
+          );
+        }
+      } else if (count > 0) {
+        setLocalEvents((prev) =>
+          prev.map((event) =>
+            event.success === true && !event.logoutAt && !event.isCurrent && event.sessionId
+              ? { ...event, logoutAt: endedAt, logoutReason: "revoked" }
+              : event,
+          ),
+        );
+      }
       setRevokeNotice(
-        revokeTarget.kind === "one"
+        target.kind === "one"
           ? data?.alreadyEnded
             ? "This session has already ended — there is no active session left to revoke."
             : "Session revoked."
@@ -141,19 +168,60 @@ export default function SessionMonitor({
     }
   };
 
+  const clearFailed = async (eventId?: string) => {
+    if (clearBusy) return;
+    setClearBusy(true);
+    setRevokeError(null);
+    setRevokeNotice(null);
+    try {
+      const response = await fetch("/api/account/sessions", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          eventId ? { scope: "failed", eventId } : { scope: "failed-all" },
+        ),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setRevokeError(
+          typeof data?.error === "string" ? data.error : "Could not clear failed logins.",
+        );
+        setClearBusy(false);
+        return;
+      }
+      const count = typeof data?.cleared === "number" ? data.cleared : eventId ? 1 : 0;
+      if (eventId) {
+        setLocalEvents((prev) => prev.filter((event) => event.id !== eventId));
+        setRevokeNotice("Failed login cleared.");
+      } else {
+        setLocalEvents((prev) => prev.filter((event) => event.success !== false));
+        setRevokeNotice(
+          count === 0
+            ? "No failed logins to clear."
+            : `${count} failed ${count === 1 ? "login" : "logins"} cleared.`,
+        );
+      }
+      setClearBusy(false);
+      router.refresh();
+    } catch {
+      setRevokeError("Could not clear failed logins. Please try again.");
+      setClearBusy(false);
+    }
+  };
+
   const stats = useMemo(() => {
-    const successful = events.filter((event) => event.success === true).length;
-    const failed = events.filter((event) => event.success === false).length;
-    const suspicious = events.filter((event) => event.suspicious).length;
-    return { total: events.length, successful, failed, suspicious };
-  }, [events]);
+    const successful = localEvents.filter((event) => event.success === true).length;
+    const failed = localEvents.filter((event) => event.success === false).length;
+    const suspicious = localEvents.filter((event) => event.suspicious).length;
+    return { total: localEvents.length, successful, failed, suspicious };
+  }, [localEvents]);
 
   const visible = useMemo(() => {
-    if (filter === "suspicious") return events.filter((event) => event.suspicious);
-    if (filter === "failed") return events.filter((event) => event.success === false);
-    if (filter === "success") return events.filter((event) => event.success === true);
-    return events;
-  }, [events, filter]);
+    if (filter === "suspicious") return localEvents.filter((event) => event.suspicious);
+    if (filter === "failed") return localEvents.filter((event) => event.success === false);
+    if (filter === "success") return localEvents.filter((event) => event.success === true);
+    return localEvents;
+  }, [localEvents, filter]);
 
   const toggleIp = (id: string) =>
     setRevealed((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -191,8 +259,22 @@ export default function SessionMonitor({
               border: "1px solid var(--border-color)",
             }}
           >
-            Last {events.length} events
+            Last {localEvents.length} events
           </span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={stats.failed === 0 || clearBusy}
+            title={
+              stats.failed === 0
+                ? "No failed logins to clear"
+                : "Delete every failed login attempt from this list"
+            }
+            onClick={() => void clearFailed()}
+          >
+            <Icon name="trash" />
+            Clear all failed logins ({stats.failed})
+          </button>
           <button
             type="button"
             className="btn btn-danger btn-sm"
@@ -289,7 +371,7 @@ export default function SessionMonitor({
           style={{ background: "var(--code-bg)", color: "var(--text-secondary)" }}
         >
           <Icon name="circle-info" className="mr-2" style={{ color: "var(--accent-cyan)" }} />
-          {events.length === 0
+          {localEvents.length === 0
             ? "No sign-in activity recorded yet."
             : "No sessions match this filter."}
         </div>
@@ -397,6 +479,18 @@ export default function SessionMonitor({
                     <span className="text-xs mono" style={{ color: "var(--text-muted)" }}>
                       {formatDateTime(event.createdAt)}
                     </span>
+                    {isFailed && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={clearBusy}
+                        title="Delete this failed login from the list"
+                        onClick={() => void clearFailed(event.id)}
+                      >
+                        <Icon name="trash" />
+                        Clear
+                      </button>
+                    )}
                     {isSuccess && !event.logoutAt && event.isCurrent && onSignOut && (
                       <button
                         type="button"

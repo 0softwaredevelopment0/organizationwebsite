@@ -541,6 +541,17 @@ export const authOptions: NextAuthOptions = {
         }
       }
 
+      // Tokens issued before session tracking have no sid. Derive a stable
+      // fallback so account routes still know which session is current.
+      if (!token.sid) {
+        const fallbackKey =
+          (token.id as string | undefined) ||
+          (token.sub as string | undefined) ||
+          (token.email as string | undefined) ||
+          "unknown";
+        token.sid = `legacy:${fallbackKey}`;
+      }
+
       // A revoked session (logoutAt set by the session monitor or a sign-out)
       // must stop working immediately, even if the JWT cookie was copied.
       if (token.sid) {
