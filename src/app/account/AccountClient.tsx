@@ -832,6 +832,7 @@ export default function AccountClient({
           events={loginEvents}
           currentSessionId={currentSessionId || undefined}
           activeOthersCount={activeOthersCount}
+          onSignOut={() => setConfirmSignOut(true)}
         />
       </div>
 
