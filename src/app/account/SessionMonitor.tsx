@@ -168,7 +168,7 @@ export default function SessionMonitor({
     }
   };
 
-  const clearFailed = async (eventId?: string) => {
+  const clearEvent = async (eventId?: string, mode: "failed" | "ended" = "failed") => {
     if (clearBusy) return;
     setClearBusy(true);
     setRevokeError(null);
@@ -178,13 +178,15 @@ export default function SessionMonitor({
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          eventId ? { scope: "failed", eventId } : { scope: "failed-all" },
+          eventId
+            ? { scope: mode === "ended" ? "ended" : "failed", eventId }
+            : { scope: "failed-all" },
         ),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setRevokeError(
-          typeof data?.error === "string" ? data.error : "Could not clear failed logins.",
+          typeof data?.error === "string" ? data.error : "Could not clear the login entry.",
         );
         setClearBusy(false);
         return;
@@ -192,7 +194,9 @@ export default function SessionMonitor({
       const count = typeof data?.cleared === "number" ? data.cleared : eventId ? 1 : 0;
       if (eventId) {
         setLocalEvents((prev) => prev.filter((event) => event.id !== eventId));
-        setRevokeNotice("Failed login cleared.");
+        setRevokeNotice(
+          mode === "ended" ? "Ended session cleared from history." : "Failed login cleared.",
+        );
       } else {
         setLocalEvents((prev) => prev.filter((event) => event.success !== false));
         setRevokeNotice(
@@ -204,7 +208,7 @@ export default function SessionMonitor({
       setClearBusy(false);
       router.refresh();
     } catch {
-      setRevokeError("Could not clear failed logins. Please try again.");
+      setRevokeError("Could not clear the login entry. Please try again.");
       setClearBusy(false);
     }
   };
@@ -270,7 +274,7 @@ export default function SessionMonitor({
                 ? "No failed logins to clear"
                 : "Delete every failed login attempt from this list"
             }
-            onClick={() => void clearFailed()}
+            onClick={() => void clearEvent()}
           >
             <Icon name="trash" />
             Clear all failed logins ({stats.failed})
@@ -475,7 +479,7 @@ export default function SessionMonitor({
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="ml-auto flex items-center justify-end gap-2 flex-wrap">
                     <span className="text-xs mono" style={{ color: "var(--text-muted)" }}>
                       {formatDateTime(event.createdAt)}
                     </span>
@@ -485,7 +489,19 @@ export default function SessionMonitor({
                         className="btn btn-secondary btn-sm"
                         disabled={clearBusy}
                         title="Delete this failed login from the list"
-                        onClick={() => void clearFailed(event.id)}
+                        onClick={() => void clearEvent(event.id, "failed")}
+                      >
+                        <Icon name="trash" />
+                        Clear
+                      </button>
+                    )}
+                    {isSuccess && !event.isCurrent && event.logoutAt && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={clearBusy}
+                        title="Delete this ended session from the history"
+                        onClick={() => void clearEvent(event.id, "ended")}
                       >
                         <Icon name="trash" />
                         Clear
@@ -502,15 +518,11 @@ export default function SessionMonitor({
                         Sign out
                       </button>
                     )}
-                    {isSuccess && !event.isCurrent && event.sessionId && (
+                    {isSuccess && !event.logoutAt && !event.isCurrent && event.sessionId && (
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
-                        title={
-                          event.logoutAt
-                            ? "This session has already ended — clicking will confirm there is nothing left to revoke"
-                            : "End this session now"
-                        }
+                        title="End this session now"
                         onClick={() => {
                           setRevokeError(null);
                           setRevokeNotice(null);
@@ -524,7 +536,7 @@ export default function SessionMonitor({
                         }}
                       >
                         <Icon name="ban" />
-                        {event.logoutAt ? "Revoke (ended)" : "Revoke"}
+                        Revoke
                       </button>
                     )}
                   </div>
