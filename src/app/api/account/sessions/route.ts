@@ -41,15 +41,17 @@ export async function POST(request: NextRequest) {
           userId,
           sessionId,
           success: true,
-          logoutAt: null,
         },
-        select: { id: true },
+        select: { id: true, logoutAt: true },
       });
       if (!event) {
-        return NextResponse.json(
-          { error: "Session not found or already revoked" },
-          { status: 404 },
-        );
+        return NextResponse.json({ error: "Session not found" }, { status: 404 });
+      }
+
+      // Ended sessions (signed out or already revoked) have no live token left;
+      // answer idempotently so a repeated click explains instead of failing.
+      if (event.logoutAt) {
+        return NextResponse.json({ revoked: 0, alreadyEnded: true });
       }
 
       await prisma.loginEvent.update({
