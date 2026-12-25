@@ -111,6 +111,27 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ cleared: result.count });
     }
 
+    if (scope === "ended") {
+      const eventId = typeof body?.eventId === "string" ? body.eventId : "";
+      if (!eventId) {
+        return NextResponse.json({ error: "Missing login event" }, { status: 400 });
+      }
+      const currentSessionId = session.user.sessionId || null;
+      const result = await prisma.loginEvent.deleteMany({
+        where: {
+          id: eventId,
+          userId,
+          success: true,
+          logoutAt: { not: null },
+          ...(currentSessionId ? { NOT: { sessionId: currentSessionId } } : {}),
+        },
+      });
+      if (result.count === 0) {
+        return NextResponse.json({ error: "Ended session not found" }, { status: 404 });
+      }
+      return NextResponse.json({ cleared: result.count });
+    }
+
     if (scope === "failed-all") {
       const result = await prisma.loginEvent.deleteMany({
         where: { userId, success: false },
