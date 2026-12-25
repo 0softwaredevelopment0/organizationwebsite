@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminApi } from "@/lib/auth-utils";
+import { requirePermissionApi } from "@/lib/auth-utils";
+import { WIKI_PERMISSIONS } from "@/lib/permissions";
 import { ensureWikiTree, ensureWikiSeeded, mapSection } from "@/lib/wiki";
 import { DEFAULT_DIRECTORY_ICON, ROOT_DIRECTORY_NAME } from "@/lib/material-icons";
 import { isValidDirectoryName, sanitizeIcon } from "@/lib/wiki-types";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 // GET /api/admin/wiki/sections — list all directories (including the root)
 export async function GET() {
-  const { error } = await requireAdminApi();
+  const { error } = await requirePermissionApi(WIKI_PERMISSIONS);
   if (error) return error;
 
   try {
@@ -26,7 +27,7 @@ export async function GET() {
 
 // POST /api/admin/wiki/sections — create a directory (defaults to the root level)
 export async function POST(req: NextRequest) {
-  const { error } = await requireAdminApi();
+  const { error } = await requirePermissionApi("wiki.create");
   if (error) return error;
 
   try {

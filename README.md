@@ -36,7 +36,8 @@ The organization website — a public face for the **[Software Development](http
 - **Wiki** — DB-backed documentation articles with sections, drafts, ordering and a Markdown editor with live preview in the admin panel
 - **Discord Chat** — send messages via webhook, message history in DB
 - **GitHub Activity** — event logs with pagination, repo tabs, commit display
-- **Admin Panel** — user management, roles (Owner/Admin), news, Discord webhook config, site license link config
+- **Admin Panel** — granular permission editor (suffix, frame color, priority), news, Discord webhook config, site license link config
+- **Account session monitor** — login chains with the failing step, success/failure, login/logout time, masked IP addresses, device/browser/OS and automatic suspicious-login flags
 - **Authentication** — sign in with GitHub, Discord or Google OAuth, or with a passkey
 - **Passkeys** — add WebAuthn passkeys to an existing account and sign in with fingerprint, face, screen lock or a security key
 - **Two-factor authentication** — optional TOTP codes for OAuth sign-ins (passkey sign-ins skip 2FA)

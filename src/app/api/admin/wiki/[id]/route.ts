@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminApi } from "@/lib/auth-utils";
+import { requirePermissionApi } from "@/lib/auth-utils";
+import { hasPermission, WIKI_PERMISSIONS } from "@/lib/permissions";
 import { ensureWikiTree } from "@/lib/wiki";
 import { DEFAULT_ARTICLE_ICON } from "@/lib/material-icons";
 import {
@@ -54,7 +55,7 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { error } = await requireAdminApi();
+  const { user, error } = await requirePermissionApi(WIKI_PERMISSIONS);
   if (error) return error;
 
   try {
@@ -66,6 +67,26 @@ export async function PUT(
     }
 
     const body = await req.json();
+    const changesContent =
+      body.title !== undefined ||
+      body.slug !== undefined ||
+      body.section !== undefined ||
+      body.content !== undefined ||
+      body.blocks !== undefined ||
+      body.icon !== undefined ||
+      body.updated !== undefined ||
+      body.order !== undefined;
+    const changesPublish = typeof body.published === "boolean" && body.published !== existing.published;
+    const required: Array<"wiki.edit" | "wiki.publish"> = [];
+    if (changesContent || !changesPublish) required.push("wiki.edit");
+    if (changesPublish) required.push("wiki.publish");
+    const missing = required.filter((permission) => !hasPermission(user, permission));
+    if (missing.length > 0) {
+      return NextResponse.json(
+        { error: `Missing permission: ${missing.join(" + ")}`, code: "missing_permission", required: missing },
+        { status: 403 },
+      );
+    }
 
     const title =
       typeof body.title === "string" ? body.title.trim() : existing.title;
@@ -151,7 +172,7 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { error } = await requireAdminApi();
+  const { error } = await requirePermissionApi("wiki.delete");
   if (error) return error;
 
   try {

@@ -1,11 +1,21 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import WikiManager from "./WikiManager";
+import PermissionEditor, { type ActorUser, type EditorUser } from "./PermissionEditor";
+import AccessDenied from "@/components/AccessDenied";
 import { DEFAULT_LICENSE_LABEL, DEFAULT_LICENSE_URL } from "@/lib/license";
 import Icon from "@/components/Icon";
 import ConfirmModal from "@/components/ConfirmModal";
+import {
+  NEWS_PERMISSIONS,
+  WIKI_PERMISSIONS,
+  hasAnyPermission,
+  hasPermission,
+  type Permission,
+} from "@/lib/permissions";
 
 interface Author {
   name: string | null;
@@ -31,19 +41,63 @@ interface DiscordMsg {
   createdAt: string;
 }
 
+export type AdminUser = {
+  id: string;
+  name: string | null;
+  email: string | null;
+  image: string | null;
+  role: string;
+  suffix: string;
+  suffixColor: string;
+  priority: number;
+  permissions: string[];
+  permissionsCustomized: boolean;
+};
+
 interface AdminClientProps {
-  adminUser: {
-    id: string;
-    name: string | null;
-    email: string | null;
-    image: string | null;
-  };
+  adminUser: AdminUser;
   initialNews: NewsItem[];
   initialDiscordMessages: DiscordMsg[];
 }
 
+type AdminTab = "news" | "wiki" | "discord" | "users" | "github" | "site";
+
+const USER_TAB_PERMISSIONS: Permission[] = [
+  "users.view",
+  "users.edit.self",
+  "users.edit.lower",
+  "users.edit.higher",
+  "users.edit.equal",
+  "users.edit.all",
+];
+
+const TAB_REQUIREMENTS: Record<AdminTab, Permission[]> = {
+  news: NEWS_PERMISSIONS,
+  wiki: WIKI_PERMISSIONS,
+  discord: ["discord.manage"],
+  users: USER_TAB_PERMISSIONS,
+  github: ["github.view"],
+  site: ["site.settings"],
+};
+
 export default function AdminClient({ adminUser, initialNews, initialDiscordMessages }: AdminClientProps) {
-  const [activeTab, setActiveTab] = useState<"news" | "wiki" | "discord" | "users" | "github" | "site">("news");
+  const actor = adminUser as ActorUser & AdminUser;
+  const allowedTabs = useMemo(
+    () =>
+      ([
+        { key: "news" as const, label: "News", icon: "fa-newspaper" },
+        { key: "wiki" as const, label: "Wiki", icon: "fa-book" },
+        { key: "discord" as const, label: "Discord", icon: "fa-discord" },
+        { key: "users" as const, label: "Users", icon: "fa-users" },
+        { key: "github" as const, label: "GitHub Logs", icon: "fa-code-branch" },
+        { key: "site" as const, label: "Site", icon: "fa-globe" },
+      ] as { key: AdminTab; label: string; icon: string }[]).filter((tab) =>
+        hasAnyPermission(adminUser, TAB_REQUIREMENTS[tab.key]),
+      ),
+    [adminUser],
+  );
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => allowedTabs[0]?.key ?? "news");
+  const can = (permission: Permission) => hasPermission(adminUser, permission);
   const [news, setNews] = useState<NewsItem[]>(initialNews);
   const [editing, setEditing] = useState<NewsItem | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -114,16 +168,9 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
           </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-2 mb-8 border-b pb-4" style={{ borderColor: "var(--border-color)" }}>
-          {[
-            { key: "news" as const, label: "News", icon: "fa-newspaper" },
-            { key: "wiki" as const, label: "Wiki", icon: "fa-book" },
-            { key: "discord" as const, label: "Discord", icon: "fa-discord" },
-            { key: "users" as const, label: "Users", icon: "fa-users" },
-            { key: "github" as const, label: "GitHub Logs", icon: "fa-code-branch" },
-            { key: "site" as const, label: "Site", icon: "fa-globe" },
-          ].map((tab) => (
+        {/* Tabs — only tabs the user has permission for */}
+        <div className="flex flex-wrap gap-2 mb-8 border-b pb-4" style={{ borderColor: "var(--border-color)" }}>
+          {allowedTabs.map((tab) => (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
@@ -142,26 +189,45 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
           ))}
         </div>
 
+        {/* In-panel access denied when the active tab needs a permission the user lacks */}
+        {!allowedTabs.some((tab) => tab.key === activeTab) && (
+          <AccessDenied
+            compact
+            title="Access denied"
+            description={`The ${activeTab} section requires a permission you don't have.`}
+            requiredPermissions={TAB_REQUIREMENTS[activeTab]}
+            icon="ban"
+          />
+        )}
+
         {/* TAB: News */}
-        {activeTab === "news" && (
+        {activeTab === "news" && hasAnyPermission(adminUser, NEWS_PERMISSIONS) && (
           <div>
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-bold">Manage News</h2>
-              <button
-                onClick={() => { setShowForm(!showForm); setEditing(null); }}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all"
-                style={{
-                  background: "var(--accent)",
-                  color: "var(--accent-contrast)",
-                }}
-              >
-                <Icon name={showForm ? "fa-times" : "fa-plus"} />
-                {showForm ? "Cancel" : "New Article"}
-              </button>
+              {can("news.create") && (
+                <button
+                  onClick={() => { setShowForm(!showForm); setEditing(null); }}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all"
+                  style={{
+                    background: "var(--accent)",
+                    color: "var(--accent-contrast)",
+                  }}
+                >
+                  <Icon name={showForm ? "fa-times" : "fa-plus"} />
+                  {showForm ? "Cancel" : "New Article"}
+                </button>
+              )}
             </div>
+            {!can("news.create") && (
+              <p className="text-xs mb-4" style={{ color: "var(--text-muted)" }}>
+                <Icon name="lock" className="mr-1.5" />
+                Read-only: creating news requires <code className="mono">news.create</code>.
+              </p>
+            )}
 
             {/* Create Form */}
-            {showForm && (
+            {showForm && can("news.create") && (
               <form
                 onSubmit={handleCreate}
                 className="p-6 rounded-[4px] border mb-8"
@@ -247,21 +313,25 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
                     </p>
                   </div>
                   <div className="flex items-center gap-2 ml-4">
-                    <button
-                      onClick={() => handleTogglePublish(item)}
-                      className="px-4 py-1.5 rounded-full text-xs font-medium border transition-all"
-                      style={{ borderColor: "var(--border-color)" }}
-                      title={item.published ? "Unpublish" : "Publish"}
-                    >
-                      <Icon name={item.published ? "fa-eye-slash" : "fa-eye"} />
-                    </button>
-                    <button
-                      onClick={() => setPendingDelete(item)}
-                      className="px-4 py-1.5 rounded-full text-xs font-medium border transition-all"
-                      style={{ borderColor: "var(--danger)", color: "var(--accent-pink)" }}
-                    >
-                      <Icon name="trash" />
-                    </button>
+                    {can("news.publish") && (
+                      <button
+                        onClick={() => handleTogglePublish(item)}
+                        className="px-4 py-1.5 rounded-full text-xs font-medium border transition-all"
+                        style={{ borderColor: "var(--border-color)" }}
+                        title={item.published ? "Unpublish" : "Publish"}
+                      >
+                        <Icon name={item.published ? "fa-eye-slash" : "fa-eye"} />
+                      </button>
+                    )}
+                    {can("news.delete") && (
+                      <button
+                        onClick={() => setPendingDelete(item)}
+                        className="px-4 py-1.5 rounded-full text-xs font-medium border transition-all"
+                        style={{ borderColor: "var(--danger)", color: "var(--accent-pink)" }}
+                      >
+                        <Icon name="trash" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -276,10 +346,10 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
         )}
 
         {/* TAB: Wiki */}
-        {activeTab === "wiki" && <WikiManager />}
+        {activeTab === "wiki" && hasAnyPermission(adminUser, WIKI_PERMISSIONS) && <WikiManager />}
 
         {/* TAB: Discord */}
-        {activeTab === "discord" && (
+        {activeTab === "discord" && can("discord.manage") && (
           <div>
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-xl font-bold">Discord Management</h2>
@@ -330,12 +400,12 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
         )}
 
         {/* TAB: Users */}
-        {activeTab === "users" && (
-          <UsersList currentUserId={adminUser.id} />
+        {activeTab === "users" && hasAnyPermission(adminUser, USER_TAB_PERMISSIONS) && (
+          <UsersList currentUser={actor} />
         )}
 
         {/* TAB: GitHub */}
-        {activeTab === "github" && (
+        {activeTab === "github" && can("github.view") && (
           <div>
             <h2 className="text-xl font-bold mb-6">GitHub Activity</h2>
             <GitHubLogs />
@@ -343,7 +413,7 @@ export default function AdminClient({ adminUser, initialNews, initialDiscordMess
         )}
 
         {/* TAB: Site */}
-        {activeTab === "site" && (
+        {activeTab === "site" && can("site.settings") && (
           <div>
             <h2 className="text-xl font-bold mb-6">Site Settings</h2>
             <LicenseConfig />
@@ -813,11 +883,15 @@ function DiscordSendPanel() {
   );
 }
 
-function UsersList({ currentUserId }: { currentUserId: string }) {
-  const [users, setUsers] = useState<any[] | null>(null);
+function UsersList({ currentUser }: { currentUser: ActorUser & AdminUser }) {
+  const router = useRouter();
+  const [users, setUsers] = useState<EditorUser[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [changingId, setChangingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<EditorUser | null>(null);
+  const [sort, setSort] = useState<
+    "name-asc" | "name-desc" | "suffix-asc" | "suffix-desc" | "priority-high" | "priority-low"
+  >("name-asc");
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -838,28 +912,30 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
     fetchUsers();
   }, [fetchUsers]);
 
-  const handleRoleChange = async (userId: string, newRole: string) => {
-    setChangingId(userId);
-    try {
-      const res = await fetch("/api/admin/users", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, role: newRole }),
-      });
-      const data = await res.json();
-      if (data.error) {
-        alert("Error: " + data.error);
-        return;
+  const sortedUsers = useMemo(() => {
+    if (!users) return null;
+    const list = [...users];
+    const nameOf = (user: EditorUser) => (user.name || user.username || user.email || "").toLowerCase();
+    const suffixOf = (user: EditorUser) => (user.suffix || "").toLowerCase();
+    list.sort((a, b) => {
+      switch (sort) {
+        case "name-desc":
+          return nameOf(b).localeCompare(nameOf(a));
+        case "suffix-asc":
+          return suffixOf(a).localeCompare(suffixOf(b)) || nameOf(a).localeCompare(nameOf(b));
+        case "suffix-desc":
+          return suffixOf(b).localeCompare(suffixOf(a)) || nameOf(a).localeCompare(nameOf(b));
+        case "priority-high":
+          return a.priority - b.priority || nameOf(a).localeCompare(nameOf(b));
+        case "priority-low":
+          return b.priority - a.priority || nameOf(a).localeCompare(nameOf(b));
+        case "name-asc":
+        default:
+          return nameOf(a).localeCompare(nameOf(b));
       }
-      setUsers((prev) =>
-        prev!.map((u) => (u.id === userId ? { ...u, role: newRole } : u))
-      );
-    } catch {
-      alert("Failed to change role");
-    } finally {
-      setChangingId(null);
-    }
-  };
+    });
+    return list;
+  }, [users, sort]);
 
   if (error && users === null) {
     return (
@@ -887,21 +963,46 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-xl font-bold">User Management</h2>
-        <button
-          onClick={fetchUsers}
-          disabled={loading}
-          className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition-all"
-          style={{
-            background: "var(--bg-card)",
-            color: "var(--text-muted)",
-            border: "1px solid var(--border-color)",
-          }}
-        >
-          <Icon name={loading ? "spinner" : "rotate"} className={loading ? "animate-spin" : undefined} />
-          Refresh
-        </button>
+      <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
+        <div>
+          <h2 className="text-xl font-bold">User Management</h2>
+          <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+            Suffixes replace roles. Open the permission editor to change granular permissions,
+            suffix, frame color and priority.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <label htmlFor="users-sort" className="text-xs" style={{ color: "var(--text-muted)" }}>
+            Sort by
+          </label>
+          <select
+            id="users-sort"
+            value={sort}
+            onChange={(event) => setSort(event.target.value as typeof sort)}
+            className="field"
+            style={{ width: "auto", minWidth: "190px" }}
+          >
+            <option value="name-asc">Name (A → Z)</option>
+            <option value="name-desc">Name (Z → A)</option>
+            <option value="suffix-asc">Suffix (A → Z)</option>
+            <option value="suffix-desc">Suffix (Z → A)</option>
+            <option value="priority-high">Priority (high → low)</option>
+            <option value="priority-low">Priority (low → high)</option>
+          </select>
+          <button
+            onClick={fetchUsers}
+            disabled={loading}
+            className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition-all"
+            style={{
+              background: "var(--bg-card)",
+              color: "var(--text-muted)",
+              border: "1px solid var(--border-color)",
+            }}
+          >
+            <Icon name={loading ? "spinner" : "rotate"} className={loading ? "animate-spin" : undefined} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {loading && users === null ? (
@@ -916,20 +1017,20 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
         >
           <p style={{ color: "var(--text-muted)" }}>No users</p>
         </div>
-      ) : users ? (
+      ) : sortedUsers ? (
         <div className="space-y-2">
-          {users.map((user) => {
-            const isSelf = user.id === currentUserId;
+          {sortedUsers.map((user) => {
+            const isSelf = user.id === currentUser.id;
             const isOwner = user.role === "owner";
-            const isAdmin = user.role === "admin";
-            const isStaff = isAdmin || isOwner;
+            const color = user.suffixColor || "var(--text-muted)";
             return (
               <div
                 key={user.id}
-                className="flex items-center justify-between p-4 rounded-[4px] border transition-all"
+                className="flex items-center justify-between gap-3 p-4 rounded-[4px] border transition-all flex-wrap sm:flex-nowrap"
                 style={{
-                  background: isSelf ? "var(--accent-soft)" : isOwner ? "var(--danger-soft)" : "var(--bg-card)",
-                  borderColor: isSelf ? "var(--accent-soft)" : isOwner ? "var(--danger)" : "var(--border-color)",
+                  background: isSelf ? "var(--accent-soft)" : "var(--bg-card)",
+                  borderColor: isSelf ? "var(--accent)" : isOwner ? color : "var(--border-color)",
+                  borderLeft: `3px solid ${color}`,
                 }}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -937,9 +1038,7 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
                   <div
                     className="w-10 h-10 rounded-full flex-shrink-0 flex items-center justify-center text-sm font-bold overflow-hidden"
                     style={{
-                      background: user.image
-                        ? "transparent"
-                        : "var(--accent)",
+                      background: user.image ? "transparent" : "var(--accent)",
                       color: "var(--accent-contrast)",
                     }}
                   >
@@ -951,9 +1050,20 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-semibold text-sm truncate">
                         {user.name || "No name"}
+                      </span>
+                      <span
+                        className="text-[11px] px-2 py-0.5 rounded-[2px] border font-semibold whitespace-nowrap"
+                        style={{
+                          color,
+                          borderColor: color,
+                          background: "var(--bg-card)",
+                        }}
+                        title={`Suffix: ${user.suffix || "(none)"}`}
+                      >
+                        {user.suffix || "No suffix"}
                       </span>
                       {isSelf && (
                         <span
@@ -967,98 +1077,47 @@ function UsersList({ currentUserId }: { currentUserId: string }) {
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2 text-xs" style={{ color: "var(--text-muted)" }}>
+                    <div className="flex items-center gap-2 text-xs flex-wrap" style={{ color: "var(--text-muted)" }}>
                       <span>{user.email || "No email"}</span>
                       <span>·</span>
+                      <span className="mono">Priority {user.priority}</span>
+                      <span>·</span>
                       <span>{user._count?.news || 0} news</span>
+                      <span>·</span>
+                      <span>{user.permissions.length} perms</span>
                     </div>
                   </div>
-
-                  {/* Role badge */}
-                  <span
-                    className="text-xs px-2.5 py-1 rounded-full font-medium flex-shrink-0"
-                    style={{
-                      background: isOwner
-                        ? "var(--danger-soft)"
-                        : isAdmin
-                        ? "var(--accent-soft)"
-                        : "var(--bg-primary)",
-                      color: isOwner ? "var(--accent-pink)" : isAdmin ? "var(--accent-cyan)" : "var(--text-muted)",
-                      border: isOwner ? "1px solid var(--danger)" : isAdmin ? "1px solid var(--accent)" : "1px solid var(--border-color)",
-                    }}
-                  >
-                    {isOwner ? (
-                      <><Icon name="crown" className="mr-1" />Owner</>
-                    ) : isAdmin ? "Admin" : "User"}
-                  </span>
                 </div>
 
-                {/* Role change button */}
-                <div className="ml-4 flex-shrink-0">
-                  {isOwner ? (
-                    <span
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] cursor-not-allowed"
-                      style={{
-                        background: "var(--bg-primary)",
-                        color: "var(--text-muted)",
-                        border: "1px solid var(--border-color)",
-                      }}
-                      title="Owner role cannot be changed"
-                    >
-                      <Icon name="lock" />
-                      Owner
-                    </span>
-                  ) : isSelf && isAdmin ? (
-                    <span
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] cursor-not-allowed"
-                      style={{
-                        background: "var(--bg-primary)",
-                        color: "var(--text-muted)",
-                        border: "1px solid var(--border-color)",
-                      }}
-                      title="Cannot remove admin from yourself"
-                    >
-                      <Icon name="lock" />
-                      Cannot self-remove
-                    </span>
-                  ) : (
-                    <button
-                      onClick={() =>
-                        handleRoleChange(user.id, isAdmin ? "user" : "admin")
-                      }
-                      disabled={changingId === user.id}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all"
-                      style={{
-                        background: isAdmin
-                          ? "var(--danger-soft)"
-                          : "var(--accent-soft)",
-                        color: isAdmin ? "var(--accent-pink)" : "var(--accent-cyan)",
-                        border: isAdmin
-                          ? "1px solid var(--danger)"
-                          : "1px solid var(--accent)",
-                      }}
-                    >
-                      {changingId === user.id ? (
-                        <Icon name="spinner" className="animate-spin" />
-                      ) : isAdmin ? (
-                        <>
-                          <Icon name="shield-halved" />
-                          Remove admin
-                        </>
-                      ) : (
-                        <>
-                          <Icon name="crown" />
-                          Make admin
-                        </>
-                      )}
-                    </button>
-                  )}
+                <div className="ml-auto flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(user)}
+                    className="btn btn-ghost btn-sm"
+                  >
+                    <Icon name="settings" className="text-[15px]" />
+                    Edit permissions
+                  </button>
                 </div>
               </div>
             );
           })}
         </div>
       ) : null}
+
+      {editing && (
+        <PermissionEditor
+          target={editing}
+          actor={currentUser}
+          onClose={() => setEditing(null)}
+          onSaved={(updated) => {
+            setUsers((prev) => (prev ? prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)) : prev));
+            const wasSelf = updated.id === currentUser.id;
+            setEditing(null);
+            if (wasSelf) router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

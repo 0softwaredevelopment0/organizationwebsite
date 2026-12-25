@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminApi } from "@/lib/auth-utils";
+import { requirePermissionApi } from "@/lib/auth-utils";
+import { hasPermission, WIKI_PERMISSIONS } from "@/lib/permissions";
 import { ensureWikiSeeded, ensureWikiTree } from "@/lib/wiki";
 import { DEFAULT_ARTICLE_ICON } from "@/lib/material-icons";
 import {
@@ -41,7 +42,7 @@ function serializeArticle(row: {
 
 // GET /api/admin/wiki — all sections and articles (including drafts)
 export async function GET() {
-  const { error } = await requireAdminApi();
+  const { error } = await requirePermissionApi(WIKI_PERMISSIONS);
   if (error) return error;
 
   try {
@@ -62,7 +63,7 @@ export async function GET() {
 
 // POST /api/admin/wiki — create an article
 export async function POST(req: NextRequest) {
-  const { error } = await requireAdminApi();
+  const { user, error } = await requirePermissionApi("wiki.create");
   if (error) return error;
 
   try {
@@ -111,6 +112,12 @@ export async function POST(req: NextRequest) {
         ? body.updated
         : todayIso();
     const published = typeof body.published === "boolean" ? body.published : true;
+    if (published && !hasPermission(user, "wiki.publish")) {
+      return NextResponse.json(
+        { error: "Missing permission: wiki.publish", code: "missing_permission", required: ["wiki.publish"] },
+        { status: 403 },
+      );
+    }
     const order = Number.isFinite(Number(body.order)) ? Math.trunc(Number(body.order)) : 0;
 
     const article = await prisma.wikiArticle.create({

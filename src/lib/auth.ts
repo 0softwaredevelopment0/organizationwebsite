@@ -8,6 +8,27 @@ import { prisma } from "@/lib/prisma";
 import { consumeChallenge, getWebAuthnConfig, parseTransports } from "@/lib/webauthn";
 import { MAX_TWO_FACTOR_ATTEMPTS, TWO_FACTOR_TTL_MS, verifyTotp } from "@/lib/totp";
 import { MAX_MFA_ATTEMPTS, MFA_PROOF_COOKIE, readCookie, verifyMfaProof } from "@/lib/mfa";
+import { randomUUID } from "node:crypto";
+import {
+  appendLoginStep,
+  attachSessionToLoginEvent,
+  completeLoginEvent,
+  createLoginEvent,
+  failLoginEvent,
+  findLatestPendingLoginEvent,
+  getRequestMeta,
+  logLogout,
+  metaFromHeaders,
+  recordFailedLogin,
+  type RequestMeta,
+} from "@/lib/auth-events";
+import { effectivePriority, effectiveSuffix, effectiveSuffixColor, resolvePermissions } from "@/lib/permissions";
+
+type AuthRequest = { headers?: Record<string, string | string[] | undefined> };
+
+function metaFromReq(req: AuthRequest | undefined): RequestMeta {
+  return metaFromHeaders(req?.headers || {});
+}
 
 /**
  * Site user id derived from the OAuth account.
@@ -37,28 +58,35 @@ const AUTH_PROVIDERS = new Set(["github", "discord", "google"]);
  */
 async function authorizePasskey(
   credentials: Record<string, string> | undefined,
-  req: { headers?: Record<string, string | string[] | undefined> },
+  req: AuthRequest,
 ) {
+  const meta = metaFromReq(req);
+  const fail = async (detail: string) => {
+    await recordFailedLogin({ provider: "passkey", failedStep: "passkey", detail, meta });
+    return null;
+  };
   try {
-    if (!credentials?.payload) return null;
+    if (!credentials?.payload) return fail("Missing passkey assertion");
     const payload = JSON.parse(credentials.payload) as {
       type?: string;
       response?: { id?: string };
     };
-    if (payload.type !== "authentication" || !payload.response?.id) return null;
+    if (payload.type !== "authentication" || !payload.response?.id) {
+      return fail("Invalid passkey assertion");
+    }
 
     const cookieHeader = req.headers?.cookie;
     const challenge = await consumeChallenge(
       Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader ?? null,
       "authentication",
     );
-    if (!challenge) return null;
+    if (!challenge) return fail("Passkey challenge expired or missing");
 
     const passkey = await prisma.passkey.findUnique({
       where: { credentialId: payload.response.id },
       include: { user: true },
     });
-    if (!passkey) return null;
+    if (!passkey) return fail("Unknown passkey credential");
 
     const { origin, rpID } = getWebAuthnConfig();
     const verification = await verifyAuthenticationResponse({
@@ -74,7 +102,17 @@ async function authorizePasskey(
       },
       requireUserVerification: false,
     });
-    if (!verification.verified) return null;
+    if (!verification.verified) {
+      await recordFailedLogin({
+        userId: passkey.user.id,
+        identifier: passkey.user.email,
+        provider: "passkey",
+        failedStep: "passkey",
+        detail: "Passkey signature verification failed",
+        meta,
+      });
+      return null;
+    }
 
     await prisma.passkey.update({
       where: { id: passkey.id },
@@ -86,15 +124,25 @@ async function authorizePasskey(
       },
     });
 
+    const loginEventId = await createLoginEvent({
+      userId: passkey.user.id,
+      identifier: passkey.user.email,
+      provider: "passkey",
+      step: "passkey",
+      meta,
+    });
+
     return {
       id: passkey.user.id,
       name: passkey.user.name,
       email: passkey.user.email,
       image: passkey.user.image,
       role: passkey.user.role,
+      loginEventId,
     };
   } catch (error) {
     console.error("Passkey sign-in failed:", error);
+    await recordFailedLogin({ provider: "passkey", failedStep: "passkey", detail: "Passkey verification error", meta });
     return null;
   }
 }
@@ -104,26 +152,36 @@ async function authorizePasskey(
  * challenge row was created by the signIn callback; a valid code completes the
  * login. Passkey sign-ins never reach this path.
  */
-async function authorizeTotp(credentials: Record<string, string> | undefined) {
+async function authorizeTotp(credentials: Record<string, string> | undefined, req: AuthRequest) {
+  const meta = metaFromReq(req);
   try {
     const challengeId = credentials?.challenge;
     const code = credentials?.code?.replace(/[\s-]/g, "");
-    if (!challengeId || !code) return null;
+    if (!challengeId || !code) {
+      await recordFailedLogin({ provider: "totp", failedStep: "totp", detail: "Missing code", meta });
+      return null;
+    }
 
     const challenge = await prisma.twoFactorChallenge.findUnique({
       where: { id: challengeId },
     });
-    if (!challenge) return null;
+    if (!challenge) {
+      await recordFailedLogin({ provider: "totp", failedStep: "totp", detail: "Unknown or expired challenge", meta });
+      return null;
+    }
+    const eventId = challenge.loginEventId;
 
     if (challenge.expires.getTime() < Date.now() || challenge.attempts >= MAX_TWO_FACTOR_ATTEMPTS) {
       await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+      await failLoginEvent(eventId, "totp", "Code expired or too many attempts");
       return null;
     }
 
     // Count the attempt before checking, so wrong guesses burn the budget.
-    await prisma.twoFactorChallenge.update({
+    const updatedChallenge = await prisma.twoFactorChallenge.update({
       where: { id: challenge.id },
       data: { attempts: { increment: 1 } },
+      select: { attempts: true },
     });
 
     // When the account has sign-in passwords, the password stage must be done
@@ -132,20 +190,35 @@ async function authorizeTotp(credentials: Record<string, string> | undefined) {
     const passwordCount = await prisma.signInPassword.count({
       where: { userId: challenge.userId },
     });
-    if (passwordCount > 0 && !challenge.passwordVerified) return null;
+    if (passwordCount > 0 && !challenge.passwordVerified) {
+      await failLoginEvent(eventId, "password", "Password step was not completed");
+      return null;
+    }
 
     const credential = await prisma.totpCredential.findUnique({
       where: { userId: challenge.userId },
       include: { user: true },
     });
-    if (!credential || !credential.enabled) return null;
-    if (!verifyTotp(credential.secret, code)) return null;
+    if (!credential || !credential.enabled) {
+      await failLoginEvent(eventId, "totp", "Authenticator is not enabled");
+      return null;
+    }
+    if (!verifyTotp(credential.secret, code)) {
+      if (updatedChallenge.attempts >= MAX_TWO_FACTOR_ATTEMPTS) {
+        await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+        await failLoginEvent(eventId, "totp", "Too many invalid codes");
+      } else {
+        await appendLoginStep(eventId, { step: "totp", ok: false, detail: "Invalid code" });
+      }
+      return null;
+    }
 
     await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
     await prisma.totpCredential.update({
       where: { userId: challenge.userId },
       data: { lastUsedAt: new Date() },
     });
+    await completeLoginEvent(eventId, "totp", "Code verified");
 
     return {
       id: credential.user.id,
@@ -153,9 +226,11 @@ async function authorizeTotp(credentials: Record<string, string> | undefined) {
       email: credential.user.email,
       image: credential.user.image,
       role: credential.user.role,
+      loginEventId: eventId,
     };
   } catch (error) {
     console.error("TOTP sign-in failed:", error);
+    await recordFailedLogin({ provider: "totp", failedStep: "totp", detail: "TOTP verification error", meta });
     return null;
   }
 }
@@ -167,28 +242,43 @@ async function authorizeTotp(credentials: Record<string, string> | undefined) {
  */
 async function authorizeMfa(
   credentials: Record<string, string> | undefined,
-  req: { headers?: Record<string, string | string[] | undefined> },
+  req: AuthRequest,
 ) {
+  const meta = metaFromReq(req);
   try {
     const challengeId = credentials?.challenge;
-    if (!challengeId) return null;
+    if (!challengeId) {
+      await recordFailedLogin({ provider: "password", failedStep: "session", detail: "Missing challenge", meta });
+      return null;
+    }
 
     const challenge = await prisma.twoFactorChallenge.findUnique({
       where: { id: challengeId },
     });
-    if (!challenge) return null;
-    if (challenge.expires.getTime() < Date.now() || challenge.attempts >= MAX_MFA_ATTEMPTS) {
-      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+    if (!challenge) {
+      await recordFailedLogin({ provider: "password", failedStep: "session", detail: "Unknown or expired challenge", meta });
       return null;
     }
-    if (!challenge.passwordVerified) return null;
+    const eventId = challenge.loginEventId;
+    if (challenge.expires.getTime() < Date.now() || challenge.attempts >= MAX_MFA_ATTEMPTS) {
+      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+      await failLoginEvent(eventId, "session", "Challenge expired or too many attempts");
+      return null;
+    }
+    if (!challenge.passwordVerified) {
+      await failLoginEvent(eventId, "password", "Password step was not completed");
+      return null;
+    }
 
     const cookieHeader = req.headers?.cookie;
     const proof = readCookie(
       Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader ?? null,
       MFA_PROOF_COOKIE,
     );
-    if (!verifyMfaProof(challenge.id, proof)) return null;
+    if (!verifyMfaProof(challenge.id, proof)) {
+      await failLoginEvent(eventId, "session", "Missing or invalid password proof");
+      return null;
+    }
 
     const [user, totp] = await Promise.all([
       prisma.user.findUnique({ where: { id: challenge.userId } }),
@@ -198,18 +288,24 @@ async function authorizeMfa(
       }),
     ]);
     // With TOTP enabled the session may only come from the TOTP provider.
-    if (!user || totp?.enabled) return null;
+    if (!user || totp?.enabled) {
+      await failLoginEvent(eventId, "session", "Session not allowed for this account state");
+      return null;
+    }
 
     await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+    await completeLoginEvent(eventId, "session", "Session issued");
     return {
       id: user.id,
       name: user.name,
       email: user.email,
       image: user.image,
       role: user.role,
+      loginEventId: eventId,
     };
   } catch (error) {
     console.error("Password MFA sign-in failed:", error);
+    await recordFailedLogin({ provider: "password", failedStep: "session", detail: "Session step error", meta });
     return null;
   }
 }
@@ -386,6 +482,17 @@ export const authOptions: NextAuthOptions = {
             }),
             prisma.signInPassword.count({ where: { userId: user.id } }),
           ]);
+          const meta = await getRequestMeta();
+          const loginEventId = await createLoginEvent({
+            userId: user.id,
+            identifier: user.email || username || null,
+            provider: account.provider,
+            step: "oauth",
+            meta,
+            pending: true,
+          });
+          (user as typeof user & { loginEventId?: string | null }).loginEventId = loginEventId;
+
           if (passwordCount > 0 || totp?.enabled) {
             prisma.twoFactorChallenge
               .deleteMany({ where: { expires: { lt: new Date() } } })
@@ -394,6 +501,7 @@ export const authOptions: NextAuthOptions = {
               data: {
                 userId: user.id,
                 expires: new Date(Date.now() + TWO_FACTOR_TTL_MS),
+                loginEventId: loginEventId || null,
               },
               select: { id: true },
             });
@@ -421,17 +529,37 @@ export const authOptions: NextAuthOptions = {
         // identity; sensitive account changes accept it as a 15-minute
         // step-up. `account` is only present when a session is first issued.
         token.authTime = Date.now();
+        token.sid = randomUUID();
+        // Finish the login chain created by the provider/passkey authorize
+        // step and remember which session row it belongs to (for logout time).
+        const explicitEventId = (user as (typeof user & { loginEventId?: string | null }))?.loginEventId || null;
+        const finalUserId = token.id as string | undefined;
+        if (finalUserId) {
+          const eventId = explicitEventId || (await findLatestPendingLoginEvent(finalUserId));
+          await completeLoginEvent(eventId, "session", "Session issued");
+          await attachSessionToLoginEvent(eventId, token.sid as string);
+        }
       }
 
-      // Always check role from DB on every request
-      // (not just on login, so owner/admin role applies instantly)
+      // Always check permissions from DB on every request
+      // (not just on login, so permission/suffix changes apply instantly)
       // Use token.id or token.sub (for old tokens without id)
       const userId = token.id || token.sub;
       try {
         let dbUser = userId
           ? await prisma.user.findUnique({
               where: { id: userId as string },
-              select: { id: true, role: true, username: true, email: true },
+              select: {
+                id: true,
+                role: true,
+                username: true,
+                email: true,
+                suffix: true,
+                suffixColor: true,
+                priority: true,
+                permissions: true,
+                permissionsCustomized: true,
+              },
             })
           : null;
 
@@ -441,7 +569,17 @@ export const authOptions: NextAuthOptions = {
         if (!dbUser && token.email) {
           dbUser = await prisma.user.findUnique({
             where: { email: token.email as string },
-            select: { id: true, role: true, username: true, email: true },
+            select: {
+              id: true,
+              role: true,
+              username: true,
+              email: true,
+              suffix: true,
+              suffixColor: true,
+              priority: true,
+              permissions: true,
+              permissionsCustomized: true,
+            },
           });
           if (dbUser) token.id = dbUser.id;
         }
@@ -468,9 +606,13 @@ export const authOptions: NextAuthOptions = {
 
           token.id = dbUser.id;
           token.role = role;
+          token.permissions = resolvePermissions({ ...dbUser, role });
+          token.suffix = effectiveSuffix(dbUser);
+          token.suffixColor = effectiveSuffixColor(dbUser);
+          token.priority = effectivePriority(dbUser);
         }
       } catch (err) {
-        console.error("Failed to read user role from DB:", err);
+        console.error("Failed to read user permissions from DB:", err);
       }
 
       return token;
@@ -480,9 +622,20 @@ export const authOptions: NextAuthOptions = {
       if (session.user) {
         session.user.id = token.id as string;
         session.user.role = (token.role as string) || "user";
+        session.user.permissions = Array.isArray(token.permissions) ? token.permissions : [];
+        session.user.suffix = token.suffix;
+        session.user.suffixColor = token.suffixColor;
+        session.user.priority = token.priority;
+        session.user.sessionId = token.sid;
         session.user.authTime = typeof token.authTime === "number" ? token.authTime : undefined;
       }
       return session;
+    },
+  },
+  events: {
+    async signOut(message) {
+      const token = (message as { token?: { sid?: string } }).token;
+      await logLogout(token?.sid, "signout");
     },
   },
   pages: {

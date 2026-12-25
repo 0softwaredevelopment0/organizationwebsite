@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminApi } from "@/lib/auth-utils";
+import { requirePermissionApi } from "@/lib/auth-utils";
 import { mapSection } from "@/lib/wiki";
 import { DEFAULT_DIRECTORY_ICON, ROOT_DIRECTORY_NAME } from "@/lib/material-icons";
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 // POST /api/admin/wiki/reset — recreate the root directory and wipe the whole wiki
 export async function POST() {
-  const { error } = await requireAdminApi();
+  const { error } = await requirePermissionApi("wiki.delete");
   if (error) return error;
 
   try {

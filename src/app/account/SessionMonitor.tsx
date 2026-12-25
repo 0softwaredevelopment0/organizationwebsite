@@ -1,0 +1,374 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Icon from "@/components/Icon";
+
+export type LoginStepData = {
+  step: string;
+  ok: boolean;
+  at: string;
+  detail?: string;
+};
+
+export type LoginEventData = {
+  id: string;
+  success: boolean | null;
+  step: string;
+  failedStep: string | null;
+  steps: LoginStepData[];
+  provider: string | null;
+  ip: string | null;
+  browser: string | null;
+  os: string | null;
+  device: string | null;
+  suspicious: boolean;
+  suspiciousReason: string | null;
+  createdAt: string;
+  logoutAt: string | null;
+  logoutReason: string | null;
+  isCurrent: boolean;
+};
+
+const STEP_LABELS: Record<string, string> = {
+  oauth: "OAuth",
+  passkey: "Passkey",
+  password: "Password",
+  totp: "2FA code",
+  session: "Session",
+  complete: "Complete",
+};
+
+function stepName(step: string) {
+  return STEP_LABELS[step] || step;
+}
+
+function formatDateTime(value: string | null) {
+  if (!value) return "—";
+  try {
+    return new Date(value).toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "medium",
+    });
+  } catch {
+    return value;
+  }
+}
+
+function timeOfDay(value: string) {
+  try {
+    return new Date(value).toLocaleTimeString(undefined, { timeStyle: "medium" });
+  } catch {
+    return value;
+  }
+}
+
+export default function SessionMonitor({
+  events,
+  currentSessionId,
+}: {
+  events: LoginEventData[];
+  currentSessionId?: string;
+}) {
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const [filter, setFilter] = useState<"all" | "suspicious" | "failed" | "success">("all");
+
+  const stats = useMemo(() => {
+    const successful = events.filter((event) => event.success === true).length;
+    const failed = events.filter((event) => event.success === false).length;
+    const suspicious = events.filter((event) => event.suspicious).length;
+    return { total: events.length, successful, failed, suspicious };
+  }, [events]);
+
+  const visible = useMemo(() => {
+    if (filter === "suspicious") return events.filter((event) => event.suspicious);
+    if (filter === "failed") return events.filter((event) => event.success === false);
+    if (filter === "success") return events.filter((event) => event.success === true);
+    return events;
+  }, [events, filter]);
+
+  const toggleIp = (id: string) =>
+    setRevealed((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  const filters: { key: typeof filter; label: string; count: number }[] = [
+    { key: "all", label: "All", count: stats.total },
+    { key: "suspicious", label: "Suspicious", count: stats.suspicious },
+    { key: "failed", label: "Failed", count: stats.failed },
+    { key: "success", label: "Successful", count: stats.successful },
+  ];
+
+  return (
+    <div
+      className="p-8 sm:p-10 rounded-[4px] border mt-6"
+      style={{ background: "var(--bg-card)", borderColor: "var(--border-color)" }}
+    >
+      <div className="flex items-start justify-between gap-4 flex-wrap mb-5">
+        <div>
+          <h2 className="text-lg font-bold flex items-center gap-2">
+            <Icon name="shield-halved" style={{ color: "var(--accent-cyan)" }} />
+            Session activity
+          </h2>
+          <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
+            Every sign-in attempt on your account, the full login chain, device details and when
+            each session ended. Suspicious attempts are flagged automatically. IP addresses stay
+            hidden until you reveal them.
+          </p>
+        </div>
+        <span
+          className="text-xs font-semibold px-3 py-1 rounded-full"
+          style={{
+            background: "var(--code-bg)",
+            color: "var(--text-muted)",
+            border: "1px solid var(--border-color)",
+          }}
+        >
+          Last {events.length} events
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+        {[
+          { label: "Total", value: stats.total, color: "var(--text)" },
+          { label: "Successful", value: stats.successful, color: "var(--success)" },
+          { label: "Failed", value: stats.failed, color: "var(--danger)" },
+          { label: "Suspicious", value: stats.suspicious, color: "var(--warning)" },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="rounded-[3px] border px-4 py-3"
+            style={{ background: "var(--code-bg)", borderColor: "var(--border-color)" }}
+          >
+            <p className="eyebrow mb-1" style={{ fontSize: 10 }}>
+              {item.label}
+            </p>
+            <p className="text-xl font-bold" style={{ color: item.color }}>
+              {item.value}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap gap-2 mb-5">
+        {filters.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => setFilter(item.key)}
+            className="text-xs font-semibold px-3 py-1.5 rounded-[3px] border transition-colors cursor-pointer"
+            style={{
+              background: filter === item.key ? "var(--accent)" : "transparent",
+              borderColor: filter === item.key ? "var(--accent)" : "var(--border-color)",
+              color: filter === item.key ? "var(--accent-contrast)" : "var(--text-secondary)",
+            }}
+          >
+            {item.label} ({item.count})
+          </button>
+        ))}
+      </div>
+
+      {visible.length === 0 ? (
+        <div
+          className="text-sm p-4 rounded-[3px]"
+          style={{ background: "var(--code-bg)", color: "var(--text-secondary)" }}
+        >
+          <Icon name="circle-info" className="mr-2" style={{ color: "var(--accent-cyan)" }} />
+          {events.length === 0
+            ? "No sign-in activity recorded yet."
+            : "No sessions match this filter."}
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {visible.map((event) => {
+            const isSuccess = event.success === true;
+            const isFailed = event.success === false;
+            const isPending = event.success === null;
+            const statusColor = isSuccess
+              ? "var(--success)"
+              : isFailed
+                ? "var(--danger)"
+                : "var(--warning)";
+            const statusBg = isSuccess
+              ? "var(--success-soft)"
+              : isFailed
+                ? "var(--danger-soft)"
+                : "var(--warning-soft)";
+            const statusLabel = isSuccess ? "Successful" : isFailed ? "Failed" : "Pending";
+            const ipRevealed = Boolean(revealed[event.id]);
+            return (
+              <li
+                key={event.id}
+                className="rounded-[4px] border p-4"
+                style={{
+                  background: event.isCurrent ? "var(--accent-soft)" : "var(--code-bg)",
+                  borderColor: event.suspicious
+                    ? "var(--warning)"
+                    : event.isCurrent
+                      ? "var(--accent)"
+                      : "var(--border-color)",
+                }}
+              >
+                <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full"
+                      style={{ background: statusBg, color: statusColor, border: `1px solid ${statusColor}` }}
+                    >
+                      <Icon name={isSuccess ? "check-circle" : isFailed ? "x-circle" : "hourglass"} />
+                      {statusLabel}
+                    </span>
+                    {event.isCurrent && (
+                      <span
+                        className="text-[11px] font-semibold px-2.5 py-1 rounded-full"
+                        style={{
+                          background: "var(--accent)",
+                          color: "var(--accent-contrast)",
+                        }}
+                      >
+                        This session
+                      </span>
+                    )}
+                    {event.suspicious && (
+                      <span
+                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full"
+                        style={{
+                          background: "var(--warning-soft)",
+                          color: "var(--warning)",
+                          border: "1px solid var(--warning)",
+                        }}
+                        title={event.suspiciousReason || "Suspicious activity"}
+                      >
+                        <Icon name="alert-triangle" />
+                        Suspicious
+                        {event.suspiciousReason ? ` · ${event.suspiciousReason}` : ""}
+                      </span>
+                    )}
+                    {event.provider && (
+                      <span
+                        className="text-[11px] font-semibold px-2.5 py-1 rounded-full"
+                        style={{
+                          border: "1px solid var(--border-color)",
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        {event.provider}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-xs mono" style={{ color: "var(--text-muted)" }}>
+                    {formatDateTime(event.createdAt)}
+                  </span>
+                </div>
+
+                {/* Login chain */}
+                <div className="flex items-center gap-1.5 flex-wrap mb-3" aria-label="Login chain">
+                  {event.steps.length === 0 ? (
+                    <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                      No steps recorded
+                    </span>
+                  ) : (
+                    event.steps.map((step, index) => (
+                      <span key={`${step.step}-${step.at}-${index}`} className="inline-flex items-center gap-1.5">
+                        {index > 0 && (
+                          <Icon
+                            name="arrow-right"
+                            className="text-[11px]"
+                            style={{ color: "var(--text-muted)" }}
+                          />
+                        )}
+                        <span
+                          className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-[3px] border"
+                          style={{
+                            background: step.ok ? "var(--success-soft)" : "var(--danger-soft)",
+                            color: step.ok ? "var(--success)" : "var(--danger)",
+                            borderColor: step.ok ? "var(--success)" : "var(--danger)",
+                          }}
+                          title={`${timeOfDay(step.at)}${step.detail ? ` — ${step.detail}` : ""}`}
+                        >
+                          <Icon name={step.ok ? "check" : "x"} className="text-[11px]" />
+                          {stepName(step.step)}
+                          {!step.ok && step.detail ? ` · ${step.detail}` : ""}
+                        </span>
+                      </span>
+                    ))
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Icon name="globe" style={{ color: "var(--text-muted)" }} className="shrink-0" />
+                    <span style={{ color: "var(--text-muted)" }}>IP</span>
+                    <span className="mono truncate" style={{ color: "var(--text)" }}>
+                      {event.ip ? (ipRevealed ? event.ip : "•••.•••.•••.•••") : "—"}
+                    </span>
+                    {event.ip && (
+                      <button
+                        type="button"
+                        onClick={() => toggleIp(event.id)}
+                        aria-label={ipRevealed ? "Hide IP address" : "Show IP address"}
+                        title={ipRevealed ? "Hide IP address" : "Show IP address"}
+                        className="ml-auto w-7 h-7 rounded-[3px] border inline-flex items-center justify-center shrink-0 cursor-pointer"
+                        style={{
+                          borderColor: "var(--border-color)",
+                          color: "var(--text-secondary)",
+                          background: "transparent",
+                        }}
+                      >
+                        <Icon name={ipRevealed ? "eye-slash" : "eye"} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Icon name="smartphone" style={{ color: "var(--text-muted)" }} className="shrink-0" />
+                    <span style={{ color: "var(--text-muted)" }}>Device</span>
+                    <span className="truncate" style={{ color: "var(--text)" }}>
+                      {event.device || "Unknown"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Icon name="globe" style={{ color: "var(--text-muted)" }} className="shrink-0" />
+                    <span style={{ color: "var(--text-muted)" }}>Browser</span>
+                    <span className="truncate" style={{ color: "var(--text)" }}>
+                      {event.browser || "Unknown"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Icon name="terminal" style={{ color: "var(--text-muted)" }} className="shrink-0" />
+                    <span style={{ color: "var(--text-muted)" }}>OS</span>
+                    <span className="truncate" style={{ color: "var(--text)" }}>
+                      {event.os || "Unknown"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Icon name="login" style={{ color: "var(--text-muted)" }} className="shrink-0" />
+                    <span style={{ color: "var(--text-muted)" }}>Login</span>
+                    <span className="truncate" style={{ color: "var(--text)" }}>
+                      {formatDateTime(event.createdAt)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Icon name="logout" style={{ color: "var(--text-muted)" }} className="shrink-0" />
+                    <span style={{ color: "var(--text-muted)" }}>Logout</span>
+                    <span className="truncate" style={{ color: "var(--text)" }}>
+                      {event.logoutAt
+                        ? `${formatDateTime(event.logoutAt)}${event.logoutReason === "signout" ? " (sign out)" : ""}`
+                        : isSuccess
+                          ? event.isCurrent
+                            ? "Active now"
+                            : "No logout recorded"
+                          : "—"}
+                    </span>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {currentSessionId ? (
+        <p className="mt-4 text-[11px] mono" style={{ color: "var(--text-muted)" }}>
+          Session ID: {currentSessionId.slice(0, 8)}… · IP addresses are only visible to you
+        </p>
+      ) : null}
+    </div>
+  );
+}

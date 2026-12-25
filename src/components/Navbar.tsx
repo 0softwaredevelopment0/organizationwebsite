@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useSession, signOut } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import ThemeToggle from "@/components/ThemeToggle";
 import Icon from "@/components/Icon";
 
@@ -18,6 +18,13 @@ const LINKS = [
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function hasAdminAccess(user: { permissions?: string[]; role?: string } | undefined) {
+  if (!user) return false;
+  if (Array.isArray(user.permissions) && user.permissions.length > 0) return true;
+  // Legacy tokens before permissions were added to the session.
+  return user.role === "admin" || user.role === "owner";
 }
 
 export default function Navbar() {
@@ -88,37 +95,59 @@ export default function Navbar() {
 
         {/* Desktop actions */}
         <div className="hidden lg:flex items-center gap-2.5">
+          {session && hasAdminAccess(session.user) && (
+            <Link href="/admin" className="btn btn-ghost btn-sm">
+              <Icon name="shield-halved" className="text-[15px]" />
+              Admin panel
+            </Link>
+          )}
           <ThemeToggle />
           {session ? (
             <>
+              <Link href="/account" className="btn btn-ghost btn-sm">
+                <Icon name="settings" className="text-[15px]" />
+                Account settings
+              </Link>
               <Link
                 href="/account"
-                className="text-[13.5px] font-medium px-2 transition-colors hover:text-[var(--text)]"
-                style={{ color: "var(--text-secondary)" }}
+                className="flex items-center gap-2 min-w-0"
+                title="Open account settings"
               >
-                Account
+                {session.user?.image ? (
+                  <img
+                    src={session.user.image}
+                    alt=""
+                    className="w-7 h-7 rounded-[3px] border object-cover shrink-0"
+                    style={{ borderColor: "var(--line)" }}
+                  />
+                ) : (
+                  <span
+                    className="w-7 h-7 rounded-[3px] border flex items-center justify-center shrink-0"
+                    style={{ borderColor: "var(--line)", color: "var(--text-secondary)" }}
+                  >
+                    <Icon name="user" className="text-[15px]" />
+                  </span>
+                )}
+                <span className="flex flex-col leading-tight min-w-0">
+                  <span
+                    className="text-[13px] font-medium truncate max-w-[140px]"
+                    style={{ color: "var(--text)" }}
+                  >
+                    {session.user?.name || session.user?.email || "Account"}
+                  </span>
+                  {session.user?.suffix && (
+                    <span
+                      className="text-[10px] font-semibold self-start px-1.5 rounded-[2px] border leading-[16px]"
+                      style={{
+                        color: session.user.suffixColor || "var(--text-muted)",
+                        borderColor: session.user.suffixColor || "var(--line)",
+                      }}
+                    >
+                      {session.user.suffix}
+                    </span>
+                  )}
+                </span>
               </Link>
-              {(session.user?.role === "admin" || session.user?.role === "owner") && (
-                <Link href="/admin" className="btn btn-ghost btn-sm">
-                  Admin
-                </Link>
-              )}
-              <button
-                type="button"
-                onClick={() => signOut()}
-                className="text-[13.5px] font-medium px-2 transition-colors hover:text-[var(--text)] cursor-pointer"
-                style={{ color: "var(--text-muted)" }}
-              >
-                Sign out
-              </button>
-              {session.user?.image && (
-                <img
-                  src={session.user.image}
-                  alt=""
-                  className="w-7 h-7 rounded-[3px] border object-cover"
-                  style={{ borderColor: "var(--line)" }}
-                />
-              )}
             </>
           ) : (
             <Link href="/auth/signin" className="btn btn-primary btn-sm">
@@ -187,18 +216,54 @@ export default function Navbar() {
             <div className="mt-8 flex flex-col gap-2.5">
               {session ? (
                 <>
-                  {(session.user?.role === "admin" || session.user?.role === "owner") && (
+                  <Link
+                    href="/account"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-3 p-3 rounded-[3px] border"
+                    style={{ borderColor: "var(--line)" }}
+                  >
+                    {session.user?.image ? (
+                      <img
+                        src={session.user.image}
+                        alt=""
+                        className="w-9 h-9 rounded-[3px] border object-cover shrink-0"
+                        style={{ borderColor: "var(--line)" }}
+                      />
+                    ) : (
+                      <span
+                        className="w-9 h-9 rounded-[3px] border flex items-center justify-center shrink-0"
+                        style={{ borderColor: "var(--line)" }}
+                      >
+                        <Icon name="user" />
+                      </span>
+                    )}
+                    <span className="flex flex-col min-w-0">
+                      <span className="text-sm font-medium truncate">
+                        {session.user?.name || session.user?.email || "Account"}
+                      </span>
+                      {session.user?.suffix && (
+                        <span
+                          className="text-[10px] font-semibold self-start px-1.5 rounded-[2px] border mt-0.5"
+                          style={{
+                            color: session.user.suffixColor || "var(--text-muted)",
+                            borderColor: session.user.suffixColor || "var(--line)",
+                          }}
+                        >
+                          {session.user.suffix}
+                        </span>
+                      )}
+                    </span>
+                  </Link>
+                  {hasAdminAccess(session.user) && (
                     <Link href="/admin" onClick={() => setMenuOpen(false)} className="btn btn-primary w-full">
+                      <Icon name="shield-halved" className="text-[15px]" />
                       Admin panel
                     </Link>
                   )}
-                  <Link href="/account" onClick={() => setMenuOpen(false)} className="btn btn-secondary w-full">
-                    <Icon name="user" className="text-[15px]" />
-                    Account
+                  <Link href="/account" onClick={() => setMenuOpen(false)} className="btn btn-ghost w-full">
+                    <Icon name="settings" className="text-[15px]" />
+                    Account settings
                   </Link>
-                  <button type="button" onClick={() => signOut()} className="btn btn-ghost w-full">
-                    Sign out
-                  </button>
                 </>
               ) : (
                 <Link href="/auth/signin" onClick={() => setMenuOpen(false)} className="btn btn-primary w-full">

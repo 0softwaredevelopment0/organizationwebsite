@@ -7,6 +7,7 @@ import {
   mfaProofCookieOptions,
   verifySignInPassword,
 } from "@/lib/mfa";
+import { appendLoginStep, failLoginEvent } from "@/lib/auth-events";
 
 export const dynamic = "force-dynamic";
 
@@ -63,11 +64,17 @@ export async function POST(request: NextRequest) {
       });
       if (updated.attempts >= MAX_MFA_ATTEMPTS) {
         await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+        await failLoginEvent(challenge.loginEventId, "password", "Too many incorrect passwords");
         return NextResponse.json(
           { error: "Too many attempts. Start signing in again." },
           { status: 401 },
         );
       }
+      await appendLoginStep(challenge.loginEventId, {
+        step: "password",
+        ok: false,
+        detail: "Incorrect password",
+      });
       return NextResponse.json({ error: "Incorrect password. Try again." }, { status: 401 });
     }
 
@@ -81,6 +88,7 @@ export async function POST(request: NextRequest) {
         data: { passwordVerified: true, attempts: 0 },
       }),
     ]);
+    await appendLoginStep(challenge.loginEventId, { step: "password", ok: true, detail: "Password verified" });
 
     const totp = await prisma.totpCredential.findUnique({
       where: { userId: challenge.userId },
