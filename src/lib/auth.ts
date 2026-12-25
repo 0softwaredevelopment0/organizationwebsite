@@ -5,21 +5,28 @@ import GitHubProvider from "next-auth/providers/github";
 import GoogleProvider from "next-auth/providers/google";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import { prisma } from "@/lib/prisma";
-import { consumeChallenge, getWebAuthnConfig, parseTransports } from "@/lib/webauthn";
+import {
+  MAX_PASSKEY_ATTEMPTS,
+  getChallengeEntry,
+  getWebAuthnConfig,
+  parseTransports,
+} from "@/lib/webauthn";
 import { MAX_TWO_FACTOR_ATTEMPTS, TWO_FACTOR_TTL_MS, verifyTotp } from "@/lib/totp";
 import { MAX_MFA_ATTEMPTS, MFA_PROOF_COOKIE, readCookie, verifyMfaProof } from "@/lib/mfa";
 import { randomUUID } from "node:crypto";
 import {
   appendLoginStep,
+  assignLoginEventUser,
   attachSessionToLoginEvent,
   completeLoginEvent,
   createLoginEvent,
-  failLoginEvent,
+  createPendingLoginEvent,
   findLatestPendingLoginEvent,
   getRequestMeta,
   logLogout,
   metaFromHeaders,
   recordFailedLogin,
+  refuseLoginEvent,
   type RequestMeta,
 } from "@/lib/auth-events";
 import { effectivePriority, effectiveSuffix, effectiveSuffixColor, resolvePermissions } from "@/lib/permissions";
@@ -28,6 +35,14 @@ type AuthRequest = { headers?: Record<string, string | string[] | undefined> };
 
 function metaFromReq(req: AuthRequest | undefined): RequestMeta {
   return metaFromHeaders(req?.headers || {});
+}
+
+/** Error whose message is shown on the sign-in page (NextAuth returns error.message). */
+class SignInError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SignInError";
+  }
 }
 
 /**
@@ -55,65 +70,130 @@ const AUTH_PROVIDERS = new Set(["github", "discord", "google"]);
  * Passkey sign-in: the browser sends the WebAuthn assertion through the
  * credentials provider. The assertion is verified against the challenge that
  * /api/passkey/login/options stored, then the owning account is returned.
+ *
+ * Failed assertions stack on one LoginEvent chain; after
+ * MAX_PASSKEY_ATTEMPTS wrong tries the challenge is cancelled and the chain is
+ * closed with a Refused step.
  */
 async function authorizePasskey(
   credentials: Record<string, string> | undefined,
   req: AuthRequest,
 ) {
   const meta = metaFromReq(req);
-  const fail = async (detail: string) => {
-    await recordFailedLogin({ provider: "passkey", failedStep: "passkey", detail, meta });
-    return null;
-  };
   try {
-    if (!credentials?.payload) return fail("Missing passkey assertion");
-    const payload = JSON.parse(credentials.payload) as {
-      type?: string;
-      response?: { id?: string };
-    };
+    if (!credentials?.payload) {
+      await recordFailedLogin({ provider: "passkey", failedStep: "refused", detail: "Unknown", meta });
+      throw new SignInError("Passkey sign-in failed. Please try again.");
+    }
+
+    let payload: { type?: string; response?: { id?: string } };
+    try {
+      payload = JSON.parse(credentials.payload) as typeof payload;
+    } catch {
+      await recordFailedLogin({ provider: "passkey", failedStep: "refused", detail: "Unknown", meta });
+      throw new SignInError("Passkey sign-in failed. Please try again.");
+    }
     if (payload.type !== "authentication" || !payload.response?.id) {
-      return fail("Invalid passkey assertion");
+      await recordFailedLogin({ provider: "passkey", failedStep: "refused", detail: "Unknown", meta });
+      throw new SignInError("Passkey sign-in failed. Please try again.");
     }
 
     const cookieHeader = req.headers?.cookie;
-    const challenge = await consumeChallenge(
+    const entry = await getChallengeEntry(
       Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader ?? null,
-      "authentication",
     );
-    if (!challenge) return fail("Passkey challenge expired or missing");
+    if (!entry || entry.type !== "authentication" || entry.userId) {
+      await recordFailedLogin({ provider: "passkey", failedStep: "refused", detail: "Login was timed out", meta });
+      throw new SignInError("Passkey sign-in timed out. Start again.");
+    }
+    if (entry.expires.getTime() < Date.now()) {
+      await prisma.webAuthnChallenge.delete({ where: { id: entry.id } }).catch(() => undefined);
+      if (entry.loginEventId) {
+        await refuseLoginEvent(entry.loginEventId, "Login was timed out");
+      } else {
+        await recordFailedLogin({ provider: "passkey", failedStep: "refused", detail: "Login was timed out", meta });
+      }
+      throw new SignInError("Passkey sign-in timed out. Start again.");
+    }
+    if (entry.attempts >= MAX_PASSKEY_ATTEMPTS) {
+      await prisma.webAuthnChallenge.delete({ where: { id: entry.id } }).catch(() => undefined);
+      if (entry.loginEventId) {
+        await refuseLoginEvent(entry.loginEventId, "Too many incorrect passkey attempts");
+      } else {
+        await recordFailedLogin({
+          provider: "passkey",
+          failedStep: "refused",
+          detail: "Too many incorrect passkey attempts",
+          meta,
+        });
+      }
+      throw new SignInError("Too many incorrect passkey attempts. Start signing in again.");
+    }
+    const attempt = entry.attempts + 1;
 
     const passkey = await prisma.passkey.findUnique({
       where: { credentialId: payload.response.id },
       include: { user: true },
     });
-    if (!passkey) return fail("Unknown passkey credential");
+
+    const failAttempt = async (
+      userId: string | null,
+      identifier: string | null,
+    ): Promise<never> => {
+      let eventId = entry.loginEventId;
+      if (!eventId) {
+        eventId = await createPendingLoginEvent({
+          userId,
+          identifier,
+          provider: "passkey",
+          meta,
+        });
+        await prisma.webAuthnChallenge
+          .update({ where: { id: entry.id }, data: { loginEventId: eventId } })
+          .catch(() => undefined);
+      } else if (userId) {
+        await assignLoginEventUser(eventId, userId, identifier);
+      }
+
+      if (attempt >= MAX_PASSKEY_ATTEMPTS) {
+        await prisma.webAuthnChallenge.delete({ where: { id: entry.id } }).catch(() => undefined);
+        await refuseLoginEvent(eventId, "Too many incorrect passkey attempts");
+        throw new SignInError("Too many incorrect passkey attempts. Start signing in again.");
+      }
+
+      await prisma.webAuthnChallenge
+        .update({ where: { id: entry.id }, data: { attempts: attempt } })
+        .catch(() => undefined);
+      await appendLoginStep(eventId, { step: "passkey", ok: false, detail: "Incorrect passkey" });
+      throw new SignInError("Incorrect passkey. Try again.");
+    };
+
+    if (!passkey) return await failAttempt(null, null);
 
     const { origin, rpID } = getWebAuthnConfig();
-    const verification = await verifyAuthenticationResponse({
-      response: payload.response as Parameters<typeof verifyAuthenticationResponse>[0]["response"],
-      expectedChallenge: challenge,
-      expectedOrigin: origin,
-      expectedRPID: rpID,
-      credential: {
-        id: passkey.credentialId,
-        publicKey: new Uint8Array(passkey.publicKey),
-        counter: Number(passkey.counter),
-        transports: parseTransports(passkey.transports),
-      },
-      requireUserVerification: false,
-    });
-    if (!verification.verified) {
-      await recordFailedLogin({
-        userId: passkey.user.id,
-        identifier: passkey.user.email,
-        provider: "passkey",
-        failedStep: "passkey",
-        detail: "Passkey signature verification failed",
-        meta,
+    let verification: Awaited<ReturnType<typeof verifyAuthenticationResponse>>;
+    try {
+      verification = await verifyAuthenticationResponse({
+        response: payload.response as Parameters<typeof verifyAuthenticationResponse>[0]["response"],
+        expectedChallenge: entry.challenge,
+        expectedOrigin: origin,
+        expectedRPID: rpID,
+        credential: {
+          id: passkey.credentialId,
+          publicKey: new Uint8Array(passkey.publicKey),
+          counter: Number(passkey.counter),
+          transports: parseTransports(passkey.transports),
+        },
+        requireUserVerification: false,
       });
-      return null;
+    } catch {
+      return await failAttempt(passkey.user.id, passkey.user.email);
+    }
+    if (!verification.verified) {
+      return await failAttempt(passkey.user.id, passkey.user.email);
     }
 
+    await prisma.webAuthnChallenge.delete({ where: { id: entry.id } }).catch(() => undefined);
     await prisma.passkey.update({
       where: { id: passkey.id },
       data: {
@@ -124,13 +204,19 @@ async function authorizePasskey(
       },
     });
 
-    const loginEventId = await createLoginEvent({
-      userId: passkey.user.id,
-      identifier: passkey.user.email,
-      provider: "passkey",
-      step: "passkey",
-      meta,
-    });
+    let loginEventId = entry.loginEventId;
+    if (loginEventId) {
+      await assignLoginEventUser(loginEventId, passkey.user.id, passkey.user.email);
+      await appendLoginStep(loginEventId, { step: "passkey", ok: true });
+    } else {
+      loginEventId = await createLoginEvent({
+        userId: passkey.user.id,
+        identifier: passkey.user.email,
+        provider: "passkey",
+        step: "passkey",
+        meta,
+      });
+    }
 
     return {
       id: passkey.user.id,
@@ -141,9 +227,10 @@ async function authorizePasskey(
       loginEventId,
     };
   } catch (error) {
+    if (error instanceof SignInError) throw error;
     console.error("Passkey sign-in failed:", error);
-    await recordFailedLogin({ provider: "passkey", failedStep: "passkey", detail: "Passkey verification error", meta });
-    return null;
+    await recordFailedLogin({ provider: "passkey", failedStep: "refused", detail: "Unknown", meta });
+    throw new SignInError("Passkey sign-in failed. Please try again.");
   }
 }
 
@@ -158,23 +245,27 @@ async function authorizeTotp(credentials: Record<string, string> | undefined, re
     const challengeId = credentials?.challenge;
     const code = credentials?.code?.replace(/[\s-]/g, "");
     if (!challengeId || !code) {
-      await recordFailedLogin({ provider: "totp", failedStep: "totp", detail: "Missing code", meta });
-      return null;
+      throw new SignInError("Enter the code from your authenticator app.");
     }
 
     const challenge = await prisma.twoFactorChallenge.findUnique({
       where: { id: challengeId },
     });
     if (!challenge) {
-      await recordFailedLogin({ provider: "totp", failedStep: "totp", detail: "Unknown or expired challenge", meta });
-      return null;
+      await recordFailedLogin({ provider: "totp", failedStep: "refused", detail: "Login was timed out", meta });
+      throw new SignInError("This sign-in attempt has timed out. Start again.");
     }
     const eventId = challenge.loginEventId;
 
-    if (challenge.expires.getTime() < Date.now() || challenge.attempts >= MAX_TWO_FACTOR_ATTEMPTS) {
+    if (challenge.expires.getTime() < Date.now()) {
       await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
-      await failLoginEvent(eventId, "totp", "Code expired or too many attempts");
-      return null;
+      await refuseLoginEvent(eventId, "Login was timed out");
+      throw new SignInError("This sign-in attempt has timed out. Start again.");
+    }
+    if (challenge.attempts >= MAX_TWO_FACTOR_ATTEMPTS) {
+      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+      await refuseLoginEvent(eventId, "Too many incorrect code attempts");
+      throw new SignInError("Too many incorrect codes. Start signing in again.");
     }
 
     // Count the attempt before checking, so wrong guesses burn the budget.
@@ -191,8 +282,9 @@ async function authorizeTotp(credentials: Record<string, string> | undefined, re
       where: { userId: challenge.userId },
     });
     if (passwordCount > 0 && !challenge.passwordVerified) {
-      await failLoginEvent(eventId, "password", "Password step was not completed");
-      return null;
+      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+      await refuseLoginEvent(eventId, "Password step was not completed");
+      throw new SignInError("Start signing in again to complete every step.");
     }
 
     const credential = await prisma.totpCredential.findUnique({
@@ -200,17 +292,18 @@ async function authorizeTotp(credentials: Record<string, string> | undefined, re
       include: { user: true },
     });
     if (!credential || !credential.enabled) {
-      await failLoginEvent(eventId, "totp", "Authenticator is not enabled");
-      return null;
+      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+      await refuseLoginEvent(eventId, "Authenticator is not enabled");
+      throw new SignInError("Authenticator is not enabled. Start signing in again.");
     }
     if (!verifyTotp(credential.secret, code)) {
       if (updatedChallenge.attempts >= MAX_TWO_FACTOR_ATTEMPTS) {
         await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
-        await failLoginEvent(eventId, "totp", "Too many invalid codes");
-      } else {
-        await appendLoginStep(eventId, { step: "totp", ok: false, detail: "Invalid code" });
+        await refuseLoginEvent(eventId, "Too many incorrect code attempts");
+        throw new SignInError("Too many incorrect codes. Start signing in again.");
       }
-      return null;
+      await appendLoginStep(eventId, { step: "totp", ok: false, detail: "Incorrect code" });
+      throw new SignInError("Incorrect code, try again.");
     }
 
     await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
@@ -229,9 +322,10 @@ async function authorizeTotp(credentials: Record<string, string> | undefined, re
       loginEventId: eventId,
     };
   } catch (error) {
+    if (error instanceof SignInError) throw error;
     console.error("TOTP sign-in failed:", error);
-    await recordFailedLogin({ provider: "totp", failedStep: "totp", detail: "TOTP verification error", meta });
-    return null;
+    await recordFailedLogin({ provider: "totp", failedStep: "refused", detail: "Unknown", meta });
+    throw new SignInError("Could not verify the code. Please try again.");
   }
 }
 
@@ -248,26 +342,32 @@ async function authorizeMfa(
   try {
     const challengeId = credentials?.challenge;
     if (!challengeId) {
-      await recordFailedLogin({ provider: "password", failedStep: "session", detail: "Missing challenge", meta });
-      return null;
+      await recordFailedLogin({ provider: "password", failedStep: "refused", detail: "Unknown", meta });
+      throw new SignInError("Could not finish signing in. Start again.");
     }
 
     const challenge = await prisma.twoFactorChallenge.findUnique({
       where: { id: challengeId },
     });
     if (!challenge) {
-      await recordFailedLogin({ provider: "password", failedStep: "session", detail: "Unknown or expired challenge", meta });
-      return null;
+      await recordFailedLogin({ provider: "password", failedStep: "refused", detail: "Login was timed out", meta });
+      throw new SignInError("This sign-in attempt has timed out. Start again.");
     }
     const eventId = challenge.loginEventId;
-    if (challenge.expires.getTime() < Date.now() || challenge.attempts >= MAX_MFA_ATTEMPTS) {
+    if (challenge.expires.getTime() < Date.now()) {
       await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
-      await failLoginEvent(eventId, "session", "Challenge expired or too many attempts");
-      return null;
+      await refuseLoginEvent(eventId, "Login was timed out");
+      throw new SignInError("This sign-in attempt has timed out. Start again.");
+    }
+    if (challenge.attempts >= MAX_MFA_ATTEMPTS) {
+      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+      await refuseLoginEvent(eventId, "Too many incorrect password attempts");
+      throw new SignInError("Too many incorrect passwords. Start signing in again.");
     }
     if (!challenge.passwordVerified) {
-      await failLoginEvent(eventId, "password", "Password step was not completed");
-      return null;
+      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+      await refuseLoginEvent(eventId, "Password step was not completed");
+      throw new SignInError("Start signing in again to complete every step.");
     }
 
     const cookieHeader = req.headers?.cookie;
@@ -276,8 +376,9 @@ async function authorizeMfa(
       MFA_PROOF_COOKIE,
     );
     if (!verifyMfaProof(challenge.id, proof)) {
-      await failLoginEvent(eventId, "session", "Missing or invalid password proof");
-      return null;
+      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+      await refuseLoginEvent(eventId, "Missing or invalid password proof");
+      throw new SignInError("Could not finish signing in. Start again.");
     }
 
     const [user, totp] = await Promise.all([
@@ -289,8 +390,9 @@ async function authorizeMfa(
     ]);
     // With TOTP enabled the session may only come from the TOTP provider.
     if (!user || totp?.enabled) {
-      await failLoginEvent(eventId, "session", "Session not allowed for this account state");
-      return null;
+      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+      await refuseLoginEvent(eventId, "Session not allowed for this account state");
+      throw new SignInError("Could not finish signing in. Start again.");
     }
 
     await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
@@ -304,9 +406,10 @@ async function authorizeMfa(
       loginEventId: eventId,
     };
   } catch (error) {
+    if (error instanceof SignInError) throw error;
     console.error("Password MFA sign-in failed:", error);
-    await recordFailedLogin({ provider: "password", failedStep: "session", detail: "Session step error", meta });
-    return null;
+    await recordFailedLogin({ provider: "password", failedStep: "refused", detail: "Unknown", meta });
+    throw new SignInError("Could not finish signing in. Start again.");
   }
 }
 

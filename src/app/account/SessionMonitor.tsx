@@ -41,12 +41,95 @@ const STEP_LABELS: Record<string, string> = {
   passkey: "Passkey",
   password: "Password",
   totp: "2FA code",
+  refused: "Refused",
   session: "Session",
   complete: "Complete",
 };
 
 function stepName(step: string) {
   return STEP_LABELS[step] || step;
+}
+
+const REFUSAL_PATTERNS: Array<[RegExp, string]> = [
+  [/too many.*password/i, "Too many incorrect password attempts"],
+  [/too many.*(code|totp)/i, "Too many incorrect code attempts"],
+  [/too many.*passkey/i, "Too many incorrect passkey attempts"],
+  [/password step was not completed/i, "Password step was not completed"],
+  [/authenticator is not enabled/i, "Authenticator is not enabled"],
+  [/missing or invalid password proof/i, "Missing or invalid password proof"],
+  [/session not allowed/i, "Session not allowed for this account state"],
+  [/expired|timed out|timeout|not completed/i, "Login was timed out"],
+  [/too many/i, "Too many attempts"],
+];
+
+/** Normalize a refusal reason; unknown/empty reasons display as "Unknown". */
+function refusalReason(detail: string | undefined): string {
+  const value = (detail || "").trim();
+  if (!value) return "Unknown";
+  for (const [pattern, reason] of REFUSAL_PATTERNS) {
+    if (pattern.test(value)) return reason;
+  }
+  return "Unknown";
+}
+
+const RETRYABLE_DETAILS = new Set([
+  "Incorrect password",
+  "Invalid code",
+  "Incorrect code",
+  "Incorrect passkey",
+]);
+
+type ChainBadge = {
+  key: string;
+  label: string;
+  detail?: string;
+  ok: boolean;
+  at: string;
+  count: number;
+};
+
+/**
+ * Convert stored steps into display badges. Legacy refusal steps (stored on
+ * the failing step itself) become a main "Refused" badge, and consecutive
+ * identical labels collapse into "(xN)" instead of repeating.
+ */
+function buildChain(steps: LoginStepData[], eventSuccess: boolean | null): ChainBadge[] {
+  const badges: ChainBadge[] = [];
+  steps.forEach((step, index) => {
+    const detail = step.detail?.trim();
+    const finalFailedStep = eventSuccess === false && index === steps.length - 1 && !step.ok;
+    const legacyRefusal =
+      finalFailedStep && (!detail || !RETRYABLE_DETAILS.has(detail));
+    const refused = step.step === "refused" || legacyRefusal;
+    const label = refused ? "Refused" : stepName(step.step);
+    const shownDetail = step.ok
+      ? undefined
+      : refused
+        ? refusalReason(detail)
+        : detail === "Invalid code"
+          ? "Incorrect code"
+          : detail || undefined;
+    const key = `${label}|${shownDetail || ""}|${step.ok ? "ok" : "fail"}`;
+    const last = badges[badges.length - 1];
+    if (last && last.key === key) {
+      last.count += 1;
+    } else {
+      badges.push({
+        key,
+        label,
+        detail: shownDetail,
+        ok: step.ok,
+        at: step.at,
+        count: 1,
+      });
+    }
+  });
+  return badges;
+}
+
+function isInactiveEvent(event: LoginEventData) {
+  if (event.success === false) return true;
+  return event.success === true && Boolean(event.logoutAt) && !event.isCurrent;
 }
 
 function formatDateTime(value: string | null) {
@@ -180,7 +263,7 @@ export default function SessionMonitor({
         body: JSON.stringify(
           eventId
             ? { scope: mode === "ended" ? "ended" : "failed", eventId }
-            : { scope: "failed-all" },
+            : { scope: "inactive-all" },
         ),
       });
       const data = await response.json().catch(() => ({}));
@@ -198,11 +281,11 @@ export default function SessionMonitor({
           mode === "ended" ? "Ended session cleared from history." : "Failed login cleared.",
         );
       } else {
-        setLocalEvents((prev) => prev.filter((event) => event.success !== false));
+        setLocalEvents((prev) => prev.filter((event) => !isInactiveEvent(event)));
         setRevokeNotice(
           count === 0
-            ? "No failed logins to clear."
-            : `${count} failed ${count === 1 ? "login" : "logins"} cleared.`,
+            ? "No failed logins or ended sessions to clear."
+            : `${count} inactive ${count === 1 ? "entry" : "entries"} cleared.`,
         );
       }
       setClearBusy(false);
@@ -217,7 +300,8 @@ export default function SessionMonitor({
     const successful = localEvents.filter((event) => event.success === true).length;
     const failed = localEvents.filter((event) => event.success === false).length;
     const suspicious = localEvents.filter((event) => event.suspicious).length;
-    return { total: localEvents.length, successful, failed, suspicious };
+    const inactive = localEvents.filter(isInactiveEvent).length;
+    return { total: localEvents.length, successful, failed, suspicious, inactive };
   }, [localEvents]);
 
   const visible = useMemo(() => {
@@ -268,16 +352,16 @@ export default function SessionMonitor({
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            disabled={stats.failed === 0 || clearBusy}
+            disabled={stats.inactive === 0 || clearBusy}
             title={
-              stats.failed === 0
-                ? "No failed logins to clear"
-                : "Delete every failed login attempt from this list"
+              stats.inactive === 0
+                ? "No failed logins or ended sessions to clear"
+                : "Delete every failed login attempt and ended session from this list"
             }
             onClick={() => void clearEvent()}
           >
             <Icon name="trash" />
-            Clear all failed logins ({stats.failed})
+            Clear all inactive ({stats.inactive})
           </button>
           <button
             type="button"
@@ -549,8 +633,8 @@ export default function SessionMonitor({
                       No steps recorded
                     </span>
                   ) : (
-                    event.steps.map((step, index) => (
-                      <span key={`${step.step}-${step.at}-${index}`} className="inline-flex items-center gap-1.5">
+                    buildChain(event.steps, event.success).map((step, index) => (
+                      <span key={`${step.key}-${step.at}-${index}`} className="inline-flex items-center gap-1.5">
                         {index > 0 && (
                           <Icon
                             name="arrow-right"
@@ -565,11 +649,14 @@ export default function SessionMonitor({
                             color: step.ok ? "var(--success)" : "var(--danger)",
                             borderColor: step.ok ? "var(--success)" : "var(--danger)",
                           }}
-                          title={`${timeOfDay(step.at)}${step.detail ? ` — ${step.detail}` : ""}`}
+                          title={`${timeOfDay(step.at)}${
+                            step.detail ? ` — ${step.detail}` : ""
+                          }${step.count > 1 ? ` (${step.count} attempts)` : ""}`}
                         >
                           <Icon name={step.ok ? "check" : "x"} className="text-[11px]" />
-                          {stepName(step.step)}
+                          {step.label}
                           {!step.ok && step.detail ? ` · ${step.detail}` : ""}
+                          {step.count > 1 ? ` (x${step.count})` : ""}
                         </span>
                       </span>
                     ))

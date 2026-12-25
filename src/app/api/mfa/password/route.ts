@@ -7,7 +7,7 @@ import {
   mfaProofCookieOptions,
   verifySignInPassword,
 } from "@/lib/mfa";
-import { appendLoginStep, failLoginEvent } from "@/lib/auth-events";
+import { appendLoginStep, refuseLoginEvent } from "@/lib/auth-events";
 
 export const dynamic = "force-dynamic";
 
@@ -32,9 +32,21 @@ export async function POST(request: NextRequest) {
     if (!challenge) {
       return NextResponse.json({ error: "This sign-in attempt has expired. Start again." }, { status: 401 });
     }
-    if (challenge.expires.getTime() < Date.now() || challenge.attempts >= MAX_MFA_ATTEMPTS) {
+    if (challenge.expires.getTime() < Date.now()) {
       await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
-      return NextResponse.json({ error: "This sign-in attempt has expired. Start again." }, { status: 401 });
+      await refuseLoginEvent(challenge.loginEventId, "Login was timed out");
+      return NextResponse.json(
+        { error: "This sign-in attempt has timed out. Start again." },
+        { status: 401 },
+      );
+    }
+    if (challenge.attempts >= MAX_MFA_ATTEMPTS) {
+      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+      await refuseLoginEvent(challenge.loginEventId, "Too many incorrect password attempts");
+      return NextResponse.json(
+        { error: "Too many incorrect passwords. Start signing in again." },
+        { status: 401 },
+      );
     }
     if (challenge.passwordVerified) {
       return NextResponse.json({ error: "The password step is already complete." }, { status: 409 });
@@ -64,9 +76,9 @@ export async function POST(request: NextRequest) {
       });
       if (updated.attempts >= MAX_MFA_ATTEMPTS) {
         await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
-        await failLoginEvent(challenge.loginEventId, "password", "Too many incorrect passwords");
+        await refuseLoginEvent(challenge.loginEventId, "Too many incorrect password attempts");
         return NextResponse.json(
-          { error: "Too many attempts. Start signing in again." },
+          { error: "Too many incorrect passwords. Start signing in again." },
           { status: 401 },
         );
       }

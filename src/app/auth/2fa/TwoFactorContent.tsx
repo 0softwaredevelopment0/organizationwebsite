@@ -13,6 +13,7 @@ export default function TwoFactorContent() {
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -38,9 +39,17 @@ export default function TwoFactorContent() {
         redirect: false,
       });
       if (!result || result.error) {
-        setError("That code is not valid or has expired. Try the current code, or start signing in again.");
+        const message =
+          result?.error && result.error !== "CredentialsSignin"
+            ? result.error
+            : "Incorrect code, try again.";
+        setError(message);
         setCode("");
-        inputRef.current?.focus();
+        if (/too many|timed out|expired|start (signing in )?again|not enabled/i.test(message)) {
+          setLocked(true);
+        } else {
+          inputRef.current?.focus();
+        }
         return;
       }
       window.location.href = result.url || "/";
@@ -103,9 +112,10 @@ export default function TwoFactorContent() {
               onChange={(event) => setCode(event.target.value)}
               placeholder="000000"
               aria-label="Six-digit authentication code"
+              disabled={pending || locked}
               className="field w-full text-center mono text-2xl font-semibold tracking-[0.4em] py-3"
             />
-            <button type="submit" disabled={pending} className="btn btn-primary w-full h-11">
+            <button type="submit" disabled={pending || locked} className="btn btn-primary w-full h-11">
               {pending ? (
                 <>
                   <Icon name="loader" className="animate-spin text-[17px]" />

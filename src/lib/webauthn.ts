@@ -26,6 +26,9 @@ export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 /** Hard cap per account: passkeys are sign-in methods, not collectibles. */
 export const MAX_PASSKEYS = 10;
 
+/** Wrong passkey attempts allowed in one sign-in chain before it is cancelled. */
+export const MAX_PASSKEY_ATTEMPTS = 5;
+
 export const challengeCookieOptions = () => {
   const { origin } = getWebAuthnConfig();
   return {
@@ -55,6 +58,90 @@ export async function createChallenge(type: ChallengeType, challenge: string, us
       type,
       userId: userId || null,
       expires: new Date(Date.now() + CHALLENGE_TTL_MS),
+    },
+    select: { id: true },
+  });
+}
+
+export type ChallengeEntry = {
+  id: string;
+  challenge: string;
+  type: string;
+  userId: string | null;
+  expires: Date;
+  attempts: number;
+  loginEventId: string | null;
+};
+
+/** Read the challenge row referenced by the request cookie without consuming it. */
+export async function getChallengeEntry(
+  cookieHeader: string | null | undefined,
+): Promise<ChallengeEntry | null> {
+  const id = readCookie(cookieHeader, CHALLENGE_COOKIE);
+  if (!id) return null;
+  return prisma.webAuthnChallenge.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      challenge: true,
+      type: true,
+      userId: true,
+      expires: true,
+      attempts: true,
+      loginEventId: true,
+    },
+  });
+}
+
+/**
+ * Create a fresh usernameless sign-in challenge. When a previous sign-in
+ * challenge is still alive, its failed-attempt count and LoginEvent chain are
+ * carried over so retries stay in one monitored attempt.
+ */
+export async function createSignInChallenge(
+  challenge: string,
+  cookieHeader: string | null | undefined,
+) {
+  const previous = await getChallengeEntry(cookieHeader);
+  let attempts = 0;
+  let loginEventId: string | null = null;
+
+  if (previous) {
+    const reusable =
+      previous.type === "authentication" &&
+      !previous.userId &&
+      previous.expires.getTime() >= Date.now() &&
+      previous.attempts < MAX_PASSKEY_ATTEMPTS;
+    if (reusable) {
+      attempts = previous.attempts;
+      loginEventId = previous.loginEventId;
+    }
+    await prisma.webAuthnChallenge.delete({ where: { id: previous.id } }).catch(() => undefined);
+  }
+
+  // Opportunistic cleanup of expired rows and abandoned anonymous chains.
+  prisma.webAuthnChallenge
+    .deleteMany({ where: { expires: { lt: new Date() } } })
+    .catch(() => undefined);
+  prisma.loginEvent
+    .deleteMany({
+      where: {
+        provider: "passkey",
+        success: null,
+        userId: null,
+        createdAt: { lt: new Date(Date.now() - CHALLENGE_TTL_MS) },
+      },
+    })
+    .catch(() => undefined);
+
+  return prisma.webAuthnChallenge.create({
+    data: {
+      challenge,
+      type: "authentication",
+      userId: null,
+      expires: new Date(Date.now() + CHALLENGE_TTL_MS),
+      attempts,
+      loginEventId,
     },
     select: { id: true },
   });

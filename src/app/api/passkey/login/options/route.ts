@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { generateAuthenticationOptions } from "@simplewebauthn/server";
 import {
   CHALLENGE_COOKIE,
   challengeCookieOptions,
-  createChallenge,
+  createSignInChallenge,
   getWebAuthnConfig,
 } from "@/lib/webauthn";
 
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  * passkey registered for this site, and verification identifies the account
  * from the credential id.
  */
-export async function POST() {
+export async function POST(request: NextRequest) {
   try {
     const { rpID } = getWebAuthnConfig();
     const options = await generateAuthenticationOptions({
@@ -22,7 +22,7 @@ export async function POST() {
       userVerification: "preferred",
     });
 
-    const row = await createChallenge("authentication", options.challenge);
+    const row = await createSignInChallenge(options.challenge, request.headers.get("cookie"));
     const response = NextResponse.json(options);
     response.cookies.set(CHALLENGE_COOKIE, row.id, challengeCookieOptions());
     return response;
