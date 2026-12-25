@@ -75,6 +75,17 @@ export default async function AccountPage() {
     .catch(() => []);
 
   const currentSessionId = session.user.sessionId || null;
+  const activeOthersCount = await prisma.loginEvent
+    .count({
+      where: {
+        userId: user.id,
+        sessionId: { not: null },
+        success: true,
+        logoutAt: null,
+        ...(currentSessionId ? { NOT: { sessionId: currentSessionId } } : {}),
+      },
+    })
+    .catch(() => 0);
 
   return (
     <AccountClient
@@ -92,6 +103,7 @@ export default async function AccountPage() {
         createdAt: user.createdAt.toISOString(),
       }}
       currentSessionId={currentSessionId}
+      activeOthersCount={activeOthersCount}
       loginEvents={loginEvents.map((event) => {
         let steps: Array<{ step: string; ok: boolean; at: string; detail?: string }> = [];
         try {
@@ -116,6 +128,7 @@ export default async function AccountPage() {
           createdAt: event.createdAt.toISOString(),
           logoutAt: event.logoutAt ? event.logoutAt.toISOString() : null,
           logoutReason: event.logoutReason,
+          sessionId: event.sessionId,
           isCurrent: Boolean(currentSessionId && event.sessionId === currentSessionId),
         };
       })}

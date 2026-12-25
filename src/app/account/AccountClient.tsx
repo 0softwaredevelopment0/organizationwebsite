@@ -72,6 +72,7 @@ export default function AccountClient({
   passwords,
   loginEvents,
   currentSessionId,
+  activeOthersCount,
 }: {
   user: AccountUser;
   passkeys: SerializedPasskey[];
@@ -79,6 +80,7 @@ export default function AccountClient({
   passwords: SerializedPassword[];
   loginEvents: LoginEventData[];
   currentSessionId: string | null;
+  activeOthersCount: number;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -826,7 +828,11 @@ export default function AccountClient({
           )}
         </div>
 
-        <SessionMonitor events={loginEvents} currentSessionId={currentSessionId || undefined} />
+        <SessionMonitor
+          events={loginEvents}
+          currentSessionId={currentSessionId || undefined}
+          activeOthersCount={activeOthersCount}
+        />
       </div>
 
       {confirmSignOut && (

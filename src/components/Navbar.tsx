@@ -95,13 +95,13 @@ export default function Navbar() {
 
         {/* Desktop actions */}
         <div className="hidden lg:flex items-center gap-2.5">
+          <ThemeToggle />
           {session && hasAdminAccess(session.user) && (
             <Link href="/admin" className="btn btn-ghost btn-sm">
               <Icon name="shield-halved" className="text-[15px]" />
               Admin panel
             </Link>
           )}
-          <ThemeToggle />
           {session ? (
             <>
               <Link href="/account" className="btn btn-ghost btn-sm">

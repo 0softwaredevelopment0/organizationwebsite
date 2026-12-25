@@ -541,6 +541,26 @@ export const authOptions: NextAuthOptions = {
         }
       }
 
+      // A revoked session (logoutAt set by the session monitor or a sign-out)
+      // must stop working immediately, even if the JWT cookie was copied.
+      if (token.sid) {
+        try {
+          const sessionEvent = await prisma.loginEvent.findUnique({
+            where: { sessionId: token.sid as string },
+            select: { logoutAt: true },
+          });
+          if (sessionEvent?.logoutAt) {
+            token.revoked = true;
+            token.id = "";
+            token.role = "user";
+            token.permissions = [];
+            return token;
+          }
+        } catch (err) {
+          console.error("Failed to check session revocation:", err);
+        }
+      }
+
       // Always check permissions from DB on every request
       // (not just on login, so permission/suffix changes apply instantly)
       // Use token.id or token.sub (for old tokens without id)
@@ -619,6 +639,11 @@ export const authOptions: NextAuthOptions = {
     },
 
     async session({ session, token }) {
+      // Revoked sessions report no session at all, so pages redirect to
+      // sign-in and API routes answer 401.
+      if (token.revoked) {
+        return null as unknown as typeof session;
+      }
       if (session.user) {
         session.user.id = token.id as string;
         session.user.role = (token.role as string) || "user";
