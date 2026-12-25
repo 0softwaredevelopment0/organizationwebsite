@@ -32,6 +32,7 @@ declare module "next-auth/jwt" {
     suffixColor?: string;
     priority?: number;
     sid?: string;
+    revoked?: boolean;
     authTime?: number;
   }
 }

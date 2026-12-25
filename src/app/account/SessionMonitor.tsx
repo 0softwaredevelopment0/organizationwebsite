@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import Icon from "@/components/Icon";
+import ConfirmModal from "@/components/ConfirmModal";
 
 export type LoginStepData = {
   step: string;
@@ -26,8 +28,13 @@ export type LoginEventData = {
   createdAt: string;
   logoutAt: string | null;
   logoutReason: string | null;
+  sessionId: string | null;
   isCurrent: boolean;
 };
+
+type RevokeTarget =
+  | { kind: "one"; sessionId: string; device: string | null; browser: string | null; createdAt: string }
+  | { kind: "others"; count: number };
 
 const STEP_LABELS: Record<string, string> = {
   oauth: "OAuth",
@@ -65,12 +72,70 @@ function timeOfDay(value: string) {
 export default function SessionMonitor({
   events,
   currentSessionId,
+  activeOthersCount = 0,
 }: {
   events: LoginEventData[];
   currentSessionId?: string;
+  activeOthersCount?: number;
 }) {
+  const router = useRouter();
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<"all" | "suspicious" | "failed" | "success">("all");
+  const [revokeTarget, setRevokeTarget] = useState<RevokeTarget | null>(null);
+  const [revokeBusy, setRevokeBusy] = useState(false);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [revokeNotice, setRevokeNotice] = useState<string | null>(null);
+
+  const activeOthers = useMemo(
+    () =>
+      events.filter(
+        (event) => event.success === true && !event.logoutAt && !event.isCurrent && event.sessionId,
+      ),
+    [events],
+  );
+  const otherSessionCount = Math.max(activeOthersCount, activeOthers.length);
+
+  const runRevoke = async () => {
+    if (!revokeTarget || revokeBusy) return;
+    setRevokeBusy(true);
+    setRevokeError(null);
+    setRevokeNotice(null);
+    try {
+      const response = await fetch("/api/account/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          revokeTarget.kind === "one"
+            ? { scope: "one", sessionId: revokeTarget.sessionId }
+            : { scope: "others" },
+        ),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setRevokeError(
+          typeof data?.error === "string" ? data.error : "Could not revoke the session.",
+        );
+        setRevokeBusy(false);
+        setRevokeTarget(null);
+        return;
+      }
+      const count = typeof data?.revoked === "number" ? data.revoked : 1;
+      setRevokeNotice(
+        revokeTarget.kind === "one"
+          ? "Session revoked."
+          : count === 0
+            ? "No other active sessions to revoke."
+            : `${count} other ${count === 1 ? "session" : "sessions"} revoked.`,
+      );
+      setRevokeBusy(false);
+      setRevokeTarget(null);
+      router.refresh();
+    } catch {
+      setRevokeError("Could not revoke the session. Please try again.");
+      setRevokeBusy(false);
+      setRevokeTarget(null);
+    }
+  };
 
   const stats = useMemo(() => {
     const successful = events.filter((event) => event.success === true).length;
@@ -113,17 +178,61 @@ export default function SessionMonitor({
             hidden until you reveal them.
           </p>
         </div>
-        <span
-          className="text-xs font-semibold px-3 py-1 rounded-full"
+        <div className="flex items-center gap-2 flex-wrap">
+          <span
+            className="text-xs font-semibold px-3 py-1 rounded-full"
+            style={{
+              background: "var(--code-bg)",
+              color: "var(--text-muted)",
+              border: "1px solid var(--border-color)",
+            }}
+          >
+            Last {events.length} events
+          </span>
+          {otherSessionCount > 0 && (
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              onClick={() => {
+                setRevokeError(null);
+                setRevokeNotice(null);
+                setRevokeTarget({ kind: "others", count: otherSessionCount });
+              }}
+            >
+              <Icon name="ban" />
+              Revoke all other sessions ({otherSessionCount})
+            </button>
+          )}
+        </div>
+      </div>
+
+      {revokeError && (
+        <div
+          className="text-xs p-3 rounded-[3px] mb-4"
           style={{
-            background: "var(--code-bg)",
-            color: "var(--text-muted)",
-            border: "1px solid var(--border-color)",
+            background: "var(--danger-soft)",
+            color: "var(--danger)",
+            border: "1px solid var(--danger)",
           }}
         >
-          Last {events.length} events
-        </span>
-      </div>
+          <Icon name="alert-circle" className="mr-2" />
+          {revokeError}
+        </div>
+      )}
+
+      {revokeNotice && (
+        <div
+          className="text-xs p-3 rounded-[3px] mb-4"
+          style={{
+            background: "var(--success-soft)",
+            color: "var(--success)",
+            border: "1px solid var(--success)",
+          }}
+        >
+          <Icon name="check-circle" className="mr-2" />
+          {revokeNotice}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
         {[
@@ -253,9 +362,31 @@ export default function SessionMonitor({
                       </span>
                     )}
                   </div>
-                  <span className="text-xs mono" style={{ color: "var(--text-muted)" }}>
-                    {formatDateTime(event.createdAt)}
-                  </span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs mono" style={{ color: "var(--text-muted)" }}>
+                      {formatDateTime(event.createdAt)}
+                    </span>
+                    {isSuccess && !event.logoutAt && !event.isCurrent && event.sessionId && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => {
+                          setRevokeError(null);
+                          setRevokeNotice(null);
+                          setRevokeTarget({
+                            kind: "one",
+                            sessionId: event.sessionId as string,
+                            device: event.device,
+                            browser: event.browser,
+                            createdAt: event.createdAt,
+                          });
+                        }}
+                      >
+                        <Icon name="ban" />
+                        Revoke
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Login chain */}
@@ -349,11 +480,17 @@ export default function SessionMonitor({
                     <span style={{ color: "var(--text-muted)" }}>Logout</span>
                     <span className="truncate" style={{ color: "var(--text)" }}>
                       {event.logoutAt
-                        ? `${formatDateTime(event.logoutAt)}${event.logoutReason === "signout" ? " (sign out)" : ""}`
+                        ? `${formatDateTime(event.logoutAt)}${
+                            event.logoutReason === "signout"
+                              ? " (sign out)"
+                              : event.logoutReason === "revoked"
+                                ? " (revoked)"
+                                : ""
+                          }`
                         : isSuccess
                           ? event.isCurrent
-                            ? "Active now"
-                            : "No logout recorded"
+                            ? "Active now — use Sign out above to end it"
+                            : "Active"
                           : "—"}
                     </span>
                   </div>
@@ -369,6 +506,47 @@ export default function SessionMonitor({
           Session ID: {currentSessionId.slice(0, 8)}… · IP addresses are only visible to you
         </p>
       ) : null}
+
+      {revokeTarget && (
+        <ConfirmModal
+          title={
+            revokeTarget.kind === "one" ? "Revoke this session?" : "Revoke all other sessions?"
+          }
+          message={
+            revokeTarget.kind === "one"
+              ? `The session on ${revokeTarget.device || "Unknown device"} · ${
+                  revokeTarget.browser || "Unknown browser"
+                } (signed in ${formatDateTime(revokeTarget.createdAt)}) will be ended immediately.`
+              : "Every active session except the one you are using now will be ended immediately."
+          }
+          details={
+            revokeTarget.kind === "one"
+              ? [
+                  "That device will be signed out right away",
+                  "It will need to sign in again to access the site",
+                  "Your current session stays active",
+                ]
+              : [
+                  `${revokeTarget.count} other active ${
+                    revokeTarget.count === 1 ? "session" : "sessions"
+                  } will be signed out right away`,
+                  "Your current session stays active",
+                  "To end your current session, use Sign out",
+                ]
+          }
+          confirmLabel={
+            revokeTarget.kind === "one"
+              ? "Revoke session"
+              : `Revoke ${revokeTarget.count} other ${revokeTarget.count === 1 ? "session" : "sessions"}`
+          }
+          confirmIcon="ban"
+          busy={revokeBusy}
+          onConfirm={runRevoke}
+          onCancel={() => {
+            if (!revokeBusy) setRevokeTarget(null);
+          }}
+        />
+      )}
     </div>
   );
 }
